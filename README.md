@@ -1,27 +1,46 @@
 # Exam Seating and Invigilator Allocation Optimizer
 
+A database-driven web app that seats students for exams and assigns invigilators, while PostgreSQL
+blocks clashes (double-booked seats, rooms, teachers or students) and over-loaded faculty.
+
+**Team:** Patnam Sujitha (24AI043), Pratima Chauhan (24AI045) · B.Tech AI & Data Science · DBMS project
+
+## Features
+- Student, faculty, room and exam management (bulk upload of class lists from Excel/CSV)
+- Mixed-course seating: several exams in one time slot share rooms; neighbours always differ
+- Automatic invigilator assignment (least-loaded teacher first, within duty limits)
+- Printable seating plans for hall doors, roll-number lookup, reports and a dashboard
+- 8 tables, 4 triggers, 4 views, transactions, primary/foreign/unique/check constraints
+
+## Tech stack
+Streamlit · Python · PostgreSQL · Psycopg 3 · pandas · openpyxl
+
 ## Setup
-1. Install PostgreSQL and create a database:
-   `createdb -U postgres examdb`
-2. Load schema and sample data:
-   `psql -U postgres -d examdb -f schema.sql`
-3. Install dependencies:
-   `pip install streamlit "psycopg[binary]" pandas`
-4. Set the connection string (optional, default shown):
-   - Windows: `set DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5432/examdb`
-   - Linux/Mac: `export DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5432/examdb`
-5. Run: `streamlit run app.py`
+1. Install PostgreSQL and create a database: `createdb -U postgres examdb`
+2. Load the schema and sample data: `psql -U postgres -d examdb -f schema.sql`
+3. Install packages: `pip install -r requirements.txt`
+4. Set the connection (PowerShell):
+   ```
+   $env:PGPASSWORD='YOUR_PASSWORD'
+   $env:DATABASE_URL='postgresql://postgres@localhost:5432/examdb'
+   ```
+5. Run: `streamlit run app.py`  (demo login: `admin` / `admin123`; override with `APP_USER` / `APP_PASS`)
 
-## Suggested demo flow
-Exams & Registration (register all CSE sem 5) → Seating Allocation (auto) → Invigilator Allocation (auto) → Reports.
-Then try to break rules: assign one faculty to two overlapping exams, exceed a duty limit, or overfill a room. Triggers will block it.
+## GSV demo data (3 halls, 276 students, 8 exams)
+1. In the app: **Students → Upload Excel / CSV** → `gsv_sample_students.xlsx`
+2. `psql -U postgres -d examdb -f gsv_demo_setup.sql`
+3. **Seating Allocation:** pick the 8 exams of 07 Dec 2026 and the 3 Manthan halls → Auto-allocate
+4. **Invigilator Allocation:** Auto-assign for each exam
+5. Check the result: `python verify_gsv_demo.py`
 
-## Where each requirement lives
-| Requirement | Implementation |
+## Tests
+`python test_blocked_cases.py` tries to break every rule (clashes, duplicates, limits) and checks the
+database refuses each one. It rolls back, so it never changes your data.
+
+## Files
+| File | Purpose |
 |---|---|
-| PK/FK/UNIQUE/CHECK | `schema.sql` tables |
-| Duplicate seat/student prevention | UNIQUE (exam_id, student_id) and (exam_id, room_id, seat_no) |
-| Triggers | registration clash, seating (capacity, room clash), duty (overlap, workload), duty log |
-| Views | v_exam_summary, v_faculty_workload (RANK), v_seating_chart, v_invigilation_details |
-| Transactions | `conn.transaction()` in seating and invigilation allocation (all-or-nothing, savepoints) |
-| Joins and aggregates | all views |
+| `schema.sql` | Tables, triggers, views and sample data |
+| `migration_shared_rooms.sql` | Update for an older database (shared rooms, duty counting) |
+| `app.py`, `ui.py` | Streamlit application and purple theme |
+| `gsv_sample_students.xlsx`, `gsv_demo_setup.sql` | Sample data modelled on a real hall seating sheet (names are placeholders) |
