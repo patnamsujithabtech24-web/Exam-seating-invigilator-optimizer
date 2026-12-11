@@ -23,7 +23,7 @@ ORDER BY capacity DESC, room_name;
 | R201 | 5 | 5 | 25 |
 | R101 | 5 | 4 | 20 |
 
-## Q2. Seating plan of one exam (4-table join)
+## Q2. First seats of hall Manthan No.1, with row and column (4-table join)
 
 **Type:** JOIN
 
@@ -31,32 +31,104 @@ ORDER BY capacity DESC, room_name;
 SELECT e.course_code, r.room_name, s.seat_no,
        ((s.seat_no - 1) / r.num_cols) + 1 AS seat_row,
        ((s.seat_no - 1) % r.num_cols) + 1 AS seat_col,
-       st.roll_no, st.name
+       st.roll_no
 FROM seating_allocation s
 JOIN exams    e  ON e.exam_id    = s.exam_id
 JOIN rooms    r  ON r.room_id    = s.room_id
 JOIN students st ON st.student_id = s.student_id
-WHERE e.exam_id = (SELECT MIN(exam_id) FROM seating_allocation)
-ORDER BY r.room_name, s.seat_no
-LIMIT 10;
+WHERE r.room_name = 'Manthan No.1' AND s.seat_no <= 6
+ORDER BY s.seat_no;
 ```
 
-**Output (10 rows):**
+**Output (6 rows):**
 
-| course_code | room_name | seat_no | seat_row | seat_col | roll_no | name |
-|---|---|---|---|---|---|---|
-| ME23 | Manthan No.1 | 1 | 1 | 1 | 23ME001 | Sample Student 23ME001 |
-| ME23 | Manthan No.1 | 5 | 1 | 5 | 23ME002 | Sample Student 23ME002 |
-| ME23 | Manthan No.1 | 9 | 1 | 9 | 23ME003 | Sample Student 23ME003 |
-| ME23 | Manthan No.1 | 14 | 2 | 2 | 23ME004 | Sample Student 23ME004 |
-| ME23 | Manthan No.1 | 18 | 2 | 6 | 23ME005 | Sample Student 23ME005 |
-| ME23 | Manthan No.1 | 22 | 2 | 10 | 23ME006 | Sample Student 23ME006 |
-| ME23 | Manthan No.1 | 25 | 3 | 1 | 23ME007 | Sample Student 23ME007 |
-| ME23 | Manthan No.1 | 29 | 3 | 5 | 23ME008 | Sample Student 23ME008 |
-| ME23 | Manthan No.1 | 33 | 3 | 9 | 23ME009 | Sample Student 23ME009 |
-| ME23 | Manthan No.1 | 38 | 4 | 2 | 23ME010 | Sample Student 23ME010 |
+| course_code | room_name | seat_no | seat_row | seat_col | roll_no |
+|---|---|---|---|---|---|
+| AI23 | Manthan No.1 | 1 | 1 | 1 | 23AI001 |
+| AI24 | Manthan No.1 | 2 | 1 | 2 | 24AI001 |
+| CE24 | Manthan No.1 | 3 | 1 | 3 | 24CE001 |
+| ME23 | Manthan No.1 | 4 | 1 | 4 | 23ME001 |
+| AI23 | Manthan No.1 | 5 | 1 | 5 | 23AI002 |
+| AI24 | Manthan No.1 | 6 | 1 | 6 | 24AI002 |
 
-## Q3. Who invigilates which room, and when (join with faculty)
+## Q3. How full each hall is and how many courses share it (COUNT, ROUND, COUNT DISTINCT)
+
+**Type:** AGGREGATE
+
+```sql
+SELECT r.room_name, COUNT(*) AS seated, r.capacity,
+       ROUND(100.0 * COUNT(*) / r.capacity, 1) AS utilisation_pct,
+       COUNT(DISTINCT e.course_code)           AS courses_mixed
+FROM seating_allocation s
+JOIN exams e ON e.exam_id = s.exam_id
+JOIN rooms r ON r.room_id = s.room_id
+GROUP BY r.room_name, r.capacity
+ORDER BY r.room_name;
+```
+
+**Output (3 rows):**
+
+| room_name | seated | capacity | utilisation_pct | courses_mixed |
+|---|---|---|---|---|
+| Manthan No.1 | 96 | 96 | 100.0 | 8 |
+| Manthan No.2 | 96 | 96 | 100.0 | 8 |
+| Manthan No.3 | 84 | 96 | 87.5 | 8 |
+
+## Q4. Faculty whose duty count is above the average (scalar subquery)
+
+**Type:** SUBQUERY
+
+```sql
+SELECT name, department, duties, max_duties
+FROM v_faculty_workload
+WHERE duties > (SELECT AVG(duties) FROM v_faculty_workload)
+ORDER BY duties DESC, name;
+```
+
+**Output (3 rows):**
+
+| name | department | duties | max_duties |
+|---|---|---|---|
+| Dr. Deshmukh | ECE | 1 | 2 |
+| Dr. Sharma | CSE | 1 | 3 |
+| Prof. Patil | CSE | 1 | 4 |
+
+## Q5. Give every CSE faculty member one more allowed duty
+
+**Type:** UPDATE
+
+```sql
+UPDATE faculty
+SET max_duties = max_duties + 1
+WHERE department = 'CSE'
+RETURNING name, department, max_duties AS new_max_duties;
+```
+
+**Output (2 rows):**
+
+| name | department | new_max_duties |
+|---|---|---|
+| Dr. Sharma | CSE | 4 |
+| Prof. Patil | CSE | 5 |
+
+## Q6. Cancel the invigilation duty of hall Manthan No.3 (the duty_log trigger records the removal)
+
+**Type:** DELETE
+
+```sql
+DELETE FROM invigilation_duty
+WHERE room_id = (SELECT room_id FROM rooms
+                 WHERE room_name = 'Manthan No.3')
+RETURNING duty_id, exam_id, room_id, faculty_id;
+```
+
+**Output (1 row):**
+
+| duty_id | exam_id | room_id | faculty_id |
+|---|---|---|---|
+| 81 | 10 | 6 | 1 |
+
+## Q7. Who invigilates which room, and when (join with faculty)
 
 **Type:** JOIN
 
@@ -70,26 +142,15 @@ JOIN rooms   r ON r.room_id    = d.room_id
 ORDER BY e.exam_date, e.start_time, r.room_name, e.course_code;
 ```
 
-**Output (24 rows):**
+**Output (3 rows):**
 
 | faculty | department | course_code | exam_date | start_time | room_name |
 |---|---|---|---|---|---|
-| Dr. Sharma | CSE | AI23 | 2026-12-07 | 14:00 | Manthan No.1 |
-| Dr. Sharma | CSE | AI24 | 2026-12-07 | 14:00 | Manthan No.1 |
-| Dr. Sharma | CSE | CE23 | 2026-12-07 | 14:00 | Manthan No.1 |
-| Dr. Sharma | CSE | CE24 | 2026-12-07 | 14:00 | Manthan No.1 |
-| Dr. Sharma | CSE | EE24 | 2026-12-07 | 14:00 | Manthan No.1 |
-| Dr. Sharma | CSE | EE25 | 2026-12-07 | 14:00 | Manthan No.1 |
-| Dr. Sharma | CSE | ME23 | 2026-12-07 | 14:00 | Manthan No.1 |
-| Dr. Sharma | CSE | ME24 | 2026-12-07 | 14:00 | Manthan No.1 |
-| Prof. Patil | CSE | AI23 | 2026-12-07 | 14:00 | Manthan No.2 |
-| Prof. Patil | CSE | AI24 | 2026-12-07 | 14:00 | Manthan No.2 |
-| Prof. Patil | CSE | CE23 | 2026-12-07 | 14:00 | Manthan No.2 |
-| Prof. Patil | CSE | CE24 | 2026-12-07 | 14:00 | Manthan No.2 |
+| Prof. Patil | CSE | AI24 | 2026-12-07 | 14:00 | Manthan No.1 |
+| Dr. Deshmukh | ECE | AI24 | 2026-12-07 | 14:00 | Manthan No.2 |
+| Dr. Sharma | CSE | AI24 | 2026-12-07 | 14:00 | Manthan No.3 |
 
-_… 12 more rows (24 in total)_
-
-## Q4. Students per branch and semester (GROUP BY + HAVING)
+## Q8. Students per branch and semester (GROUP BY + HAVING)
 
 **Type:** AGGREGATE
 
@@ -115,32 +176,7 @@ ORDER BY branch, semester;
 | ME | 5 | 24 |
 | ME | 7 | 45 |
 
-## Q5. Hall utilisation in each time slot (COUNT, ROUND, percentage)
-
-**Type:** AGGREGATE
-
-```sql
-SELECT e.exam_date, to_char(e.start_time, 'HH24:MI') AS start_time, r.room_name,
-       COUNT(*)                                    AS seated,
-       r.capacity,
-       ROUND(100.0 * COUNT(*) / r.capacity, 1)     AS utilisation_pct,
-       COUNT(DISTINCT e.course_code)               AS courses_mixed
-FROM seating_allocation s
-JOIN exams e ON e.exam_id = s.exam_id
-JOIN rooms r ON r.room_id = s.room_id
-GROUP BY e.exam_date, e.start_time, r.room_name, r.capacity
-ORDER BY e.exam_date, e.start_time, r.room_name;
-```
-
-**Output (3 rows):**
-
-| exam_date | start_time | room_name | seated | capacity | utilisation_pct | courses_mixed |
-|---|---|---|---|---|---|---|
-| 2026-12-07 | 14:00 | Manthan No.1 | 96 | 96 | 100.0 | 8 |
-| 2026-12-07 | 14:00 | Manthan No.2 | 96 | 96 | 100.0 | 8 |
-| 2026-12-07 | 14:00 | Manthan No.3 | 84 | 96 | 87.5 | 8 |
-
-## Q6. Students registered for an exam but not yet seated (NOT EXISTS subquery)
+## Q9. Students registered for an exam but not yet seated (NOT EXISTS subquery)
 
 **Type:** SUBQUERY
 
@@ -158,59 +194,4 @@ ORDER BY e.course_code, st.roll_no;
 
 | course_code | roll_no | name |
 |---|---|---|
-
-## Q7. Faculty whose duty count is above the average (scalar subquery)
-
-**Type:** SUBQUERY
-
-```sql
-SELECT name, department, duties, max_duties
-FROM v_faculty_workload
-WHERE duties > (SELECT AVG(duties) FROM v_faculty_workload)
-ORDER BY duties DESC, name;
-```
-
-**Output (3 rows):**
-
-| name | department | duties | max_duties |
-|---|---|---|---|
-| Dr. Deshmukh | ECE | 1 | 2 |
-| Dr. Sharma | CSE | 1 | 3 |
-| Prof. Patil | CSE | 1 | 4 |
-
-## Q8. Give every CSE faculty member one more allowed duty
-
-**Type:** UPDATE
-
-```sql
-UPDATE faculty
-SET max_duties = max_duties + 1
-WHERE department = 'CSE'
-RETURNING faculty_id, name, department, max_duties AS new_max_duties;
-```
-
-**Output (2 rows):**
-
-| faculty_id | name | department | new_max_duties |
-|---|---|---|---|
-| 1 | Dr. Sharma | CSE | 4 |
-| 2 | Prof. Patil | CSE | 5 |
-
-## Q9. Cancel all invigilation duties of one exam (the trigger logs each removal)
-
-**Type:** DELETE
-
-```sql
-DELETE FROM invigilation_duty
-WHERE exam_id = (SELECT MIN(exam_id) FROM invigilation_duty)
-RETURNING duty_id, exam_id, room_id, faculty_id;
-```
-
-**Output (3 rows):**
-
-| duty_id | exam_id | room_id | faculty_id |
-|---|---|---|---|
-| 8 | 3 | 4 | 1 |
-| 9 | 3 | 5 | 2 |
-| 10 | 3 | 6 | 3 |
 

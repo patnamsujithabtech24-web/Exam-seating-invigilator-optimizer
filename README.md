@@ -140,7 +140,8 @@ DBMS_Project/
 │   ├── test_concurrency.py       # Two admins saving at the same moment
 │   └── test_allocation.py        # Unit tests of the seating algorithm
 ├── scripts/
-│   └── run_report_queries.py     # Writes docs/query_outputs.md
+│   ├── run_report_queries.py     # Writes docs/query_outputs.md
+│   └── compare_seating.py        # Old vs new seating: same-course neighbour pairs
 ├── docs/
 │   ├── er_diagram.png / .mmd     # ER diagram (image and Mermaid source)
 │   ├── normalization.md          # 1NF -> 2NF -> 3NF explanation
@@ -297,6 +298,7 @@ python tests/verify_gsv_demo.py
 | `python tests/test_concurrency.py` | Two sessions save conflicting rows at the same moment (teacher in two halls, over the duty limit, same seat twice, student in two clashing exams); only one may be saved (4 checks). It creates and deletes its own test rows |
 | `python tests/test_allocation.py` | Unit tests of the seating algorithm: everyone seated once, no seat reused, same-course neighbours avoided, capacity errors (5 tests, no database needed) |
 | `python scripts/run_report_queries.py` | Runs the report queries and writes them with their results to `docs/query_outputs.md` |
+| `python scripts/compare_seating.py` | Compares the old round-robin seating with the new method (same-course neighbour pairs; no database needed) |
 
 The database scripts read `DATABASE_URL` (set in Step 4). Expected final lines: `30 of 30 checks passed.`, `9 of 9 checks passed.` and `4 of 4 concurrency checks passed.`
 
