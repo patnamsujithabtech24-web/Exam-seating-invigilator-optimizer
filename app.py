@@ -8,6 +8,7 @@ import psycopg
 import streamlit as st
 import ui
 from allocation import NotEnoughSeats, Room, plan_seats
+from report_queries import load_queries, run_query
 
 DSN = os.getenv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/examdb")
 
@@ -355,6 +356,29 @@ def page_reports():
     t5.dataframe(query("SELECT * FROM duty_history ORDER BY logged_at DESC"), use_container_width=True)
 
 
+def page_sql_queries():
+    """Shows every query from sql/report_queries.sql with its live result (for the report and demo).
+    UPDATE / DELETE run inside a rolled-back transaction, so the data is never changed here."""
+    st.header("SQL Queries")
+    st.caption("Queries from sql/report_queries.sql, run live on this database. "
+               "UPDATE and DELETE are rolled back after showing their effect.")
+    queries = load_queries()
+    kinds = ["All"] + sorted({q.kind for q in queries})
+    pick = st.segmented_control("Type", kinds, default="All")
+    for q in queries:
+        if pick not in (None, "All") and q.kind != pick:
+            continue
+        with st.expander(f"{q.title}  ·  {q.kind}", expanded=False):
+            st.code(q.sql + ";", language="sql")
+            try:
+                cols, rows = run_query(get_conn(), q)
+                st.caption(f"{len(rows)} row(s)" + ("  ·  rolled back" if q.kind in ("UPDATE", "DELETE") else ""))
+                if cols:
+                    st.dataframe(pd.DataFrame(rows, columns=cols), hide_index=True, width="stretch")
+            except psycopg.Error as e:
+                ui.err(e.diag.message_primary or str(e))
+
+
 def build_notice_html(df: pd.DataFrame, title: str) -> str:
     """Printable page: one room per printed page, ready for the exam-room door."""
     parts = [f"<html><head><meta charset='utf-8'><title>{title}</title><style>"
@@ -524,7 +548,7 @@ def page_dashboard():
 PAGES = {"🏠 Dashboard": page_dashboard, "🎓 Students": page_students, "👩‍🏫 Faculty": page_faculty,
          "🚪 Rooms": page_rooms, "📝 Exams & Registration": page_exams, "🪑 Seating Allocation": page_seating,
          "🧑‍🏫 Invigilator Allocation": page_invigilation, "🗺️ Seating Map": page_seat_map,
-         "📄 Seating Notice": page_notice, "📊 Reports": page_reports}
+         "📄 Seating Notice": page_notice, "📊 Reports": page_reports, "🧮 SQL Queries": page_sql_queries}
 
 ui.inject_css()
 if not st.session_state.get("auth"):

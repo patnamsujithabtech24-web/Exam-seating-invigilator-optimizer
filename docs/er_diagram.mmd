@@ -1,0 +1,69 @@
+%%{init: {"theme":"base","themeVariables":{"primaryColor":"#FBF8F1","primaryBorderColor":"#1F3A2E","primaryTextColor":"#1D1B16","lineColor":"#5B5546","fontFamily":"Arial","fontSize":"15px","tertiaryColor":"#EBE4D3"}}}%%
+erDiagram
+    STUDENTS ||--o{ EXAM_REGISTRATION : "registers for"
+    EXAMS    ||--o{ EXAM_REGISTRATION : "has"
+    STUDENTS ||--o{ SEATING_ALLOCATION : "is seated in"
+    EXAMS    ||--o{ SEATING_ALLOCATION : "uses"
+    ROOMS    ||--o{ SEATING_ALLOCATION : "contains"
+    EXAMS    ||--o{ INVIGILATION_DUTY : "needs"
+    ROOMS    ||--o{ INVIGILATION_DUTY : "is supervised in"
+    FACULTY  ||--o{ INVIGILATION_DUTY : "performs"
+    INVIGILATION_DUTY ||..o{ DUTY_HISTORY : "logged by trigger"
+
+    STUDENTS {
+        int student_id PK
+        varchar roll_no UK
+        varchar name
+        varchar branch
+        int semester "CHECK 1-8"
+        varchar section
+    }
+    FACULTY {
+        int faculty_id PK
+        varchar name
+        varchar department
+        varchar email UK
+        int max_duties "CHECK > 0"
+    }
+    ROOMS {
+        int room_id PK
+        varchar room_name UK
+        int num_rows
+        int num_cols
+        int capacity "<= rows x cols"
+        boolean available
+    }
+    EXAMS {
+        int exam_id PK
+        varchar course_code
+        varchar course_name
+        date exam_date
+        time start_time
+        int duration_min "15-480"
+    }
+    EXAM_REGISTRATION {
+        int reg_id PK
+        int student_id FK
+        int exam_id FK
+    }
+    SEATING_ALLOCATION {
+        int seat_id PK
+        int exam_id FK
+        int room_id FK
+        int student_id FK
+        int seat_no
+    }
+    INVIGILATION_DUTY {
+        int duty_id PK
+        int exam_id FK
+        int room_id FK
+        int faculty_id FK
+    }
+    DUTY_HISTORY {
+        int history_id PK
+        int faculty_id
+        int exam_id
+        int room_id
+        varchar action "ASSIGNED / REMOVED"
+        timestamp logged_at
+    }
