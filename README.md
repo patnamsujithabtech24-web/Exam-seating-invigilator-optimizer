@@ -49,7 +49,7 @@ Arranging end-semester exams by hand (usually in Excel) is slow and error-prone:
 - **Seating Notice:** roll-number lookup, one table per room to stick on the door, and one list by roll number for the main notice board; downloadable as HTML (print or save as PDF) and CSV.
 - **SQL Queries page:** the report queries (SELECT/WHERE, joins, aggregates, subqueries, UPDATE, DELETE) with their live output.
 - **Safe when used by several admins at once:** triggers lock the student, room or teacher row before checking a rule.
-- **"Hall Ledger" interface:** login page, grouped menu (Records, Allocate, Publish), a dashboard for any sitting (readiness, hall occupancy, duty load), printable hall plans, and green (success) and red (refused by the database) notes.
+- **Lavender interface (same colours as the presentation):** login page, grouped menu (Records, Allocate, Publish), a dashboard with a five-step checklist for any sitting, one-click seating and invigilator allocation for a whole sitting, editable tables, a roll-number seat finder, printable hall plans, and green (success) and red (refused by the database) notes.
 
 ---
 
@@ -249,15 +249,15 @@ Use the sidebar menu. The normal order is: **data, exams, registration, seating,
 
 | Page | What you do there |
 |---|---|
-| **Dashboard** | Counts of students, faculty, halls and exams. Pick any sitting to see how ready it is (seated, halls covered), how full each hall is and who invigilates it, and the duty load of each teacher |
-| **Students** | *Add one student* with the form, or *Upload Excel / CSV* for many. Each Excel sheet is one class or branch. Needed columns: Roll No, Name, Semester (Branch and Section are optional; the sheet name is used if Branch is missing). A preview is shown before saving, and students already in the database are skipped |
-| **Faculty** | Add teachers with a **Max duties** limit, update the limit, delete |
-| **Rooms** | Add halls with rows, columns and capacity. **Toggle availability** marks a hall unusable (for example, under repair); it is then ignored by seating |
-| **Exams & Registration** | Add exams (course code, date, start time, duration). Then register students by **branch and semester** in one click. Students with a time clash are skipped and counted |
-| **Seating Allocation** | Pick the exams held at the same time and the halls to use, then click **Auto-allocate seats (courses mixed)**. *Clear seating for these exams* lets you redo it |
-| **Invigilator Allocation** | Pick an exam and click **Auto-assign**, or use *Manual assignment*. A red alert explains any refused choice |
-| **Seating Map** | Choose a date and time to see each hall as a printable plan: front desk at the top, course colour and code on every seat, and a check for same-course neighbours. Download the HTML (one hall per page) or the CSV |
-| **Seating Notice** | Look up a roll number, or view tables by room (for the hall door) or by roll number (for the main notice board) |
+| **Dashboard** | Pick a sitting (date and start time). Four figures (exams, students seated, halls in use, halls covered), a **five-step checklist** (records, registration, seating, invigilators, publish) where each step shows its status and an **Open** button, hall occupancy and teachers' duty load. The chosen sitting is remembered on the other pages |
+| **Students** | Search the list by roll number or name and filter by branch. *Add one* with the form, or *Upload Excel / CSV* for many. Each Excel sheet is one class or branch. Needed columns: Roll No, Name, Semester (Branch and Section are optional; the sheet name is used if Branch is missing). A preview is shown before saving, and students already in the database are skipped |
+| **Faculty** | See each teacher's duties; change **max duties** directly in the table and click *Save*. Add or delete teachers |
+| **Rooms** | Add halls with rows, columns and capacity. Untick **available** in the table (and *Save*) to mark a hall unusable, for example under repair; it is then ignored by seating |
+| **Exams & Registration** | See every exam with its registered, seated and invigilator counts. Add exams (course code, date, start time, duration). Register students by **branch and semester**: the page shows how many match before you click. Students with a time clash are skipped and counted |
+| **Seating** | Pick a sitting: all its exams are seated together. Just enough of the largest halls are suggested (click a hall to add or remove it), with live figures for students waiting and free seats. Click **Seat N students**. *Clear seating* (with a confirmation) lets you redo it |
+| **Invigilators** | Pick a sitting and click **Assign invigilators**: every hall gets one teacher. Or use *Assign a teacher by hand*; a red alert shows the database's reason for any refused choice |
+| **Seating Map** | Choose a sitting, then all halls or one hall, to see it as a printable plan: front desk at the top, course colour and code on every seat, and a check for same-course neighbours. Download the HTML (one hall per page) or the CSV |
+| **Seating Notice** | Type a roll number to get a seat card (hall, seat, row, column, date and time), or view lists by hall (for the door) or by roll number (for the notice board) |
 | **Reports** | Five tabs: exam summary, faculty workload (with chart), seating chart, invigilation duties, duty history |
 | **SQL Queries** | The queries from `sql/report_queries.sql` with their live output. UPDATE and DELETE are rolled back after showing their effect |
 
@@ -275,12 +275,10 @@ This demo is modelled on a real hall seating sheet: 3 halls of 8 rows x 12 colum
 # 2. Create the halls, teachers, 8 exams and registrations (upload the students FIRST)
 psql -U postgres -d examdb -f sql/gsv_demo_setup.sql
 
-# 3. In the app -> Seating Allocation:
-#    select the 8 exams of 07 Dec 2026 (ME23, ME24, EE24, EE25, CE24, CE23, AI23, AI24)
-#    use ONLY Manthan No.1, 2, 3 (remove R101, R102, R201 from "Rooms to use")
-#    click "Auto-allocate seats"
+# 3. In the app -> Seating: pick the sitting "Mon 07 Dec 2026 · 14:00 (8 exams)".
+#    The three Manthan halls are suggested; click "Seat 276 students"
 
-# 4. In the app -> Invigilator Allocation: select each of the 8 exams and click "Auto-assign"
+# 4. In the app -> Invigilators: same sitting, click "Assign invigilators"
 
 # 5. Check the result
 python tests/verify_gsv_demo.py

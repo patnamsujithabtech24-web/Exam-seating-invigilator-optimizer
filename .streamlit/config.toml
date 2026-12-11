@@ -1,32 +1,28 @@
-# "Hall Ledger" theme: ivory paper, forest-green ink, muted brass accents.
+# Lavender theme, the same colours as the project presentation:
+# lavender page, white cards, purple buttons, deep-purple menu, green for success, coral for errors.
 # Fonts are bundled in static/fonts (SIL Open Font License), so the app looks the same offline.
 
 [theme]
 base = "light"
-primaryColor = "#1E3A2F"              # forest green: buttons, focus, selected items
-backgroundColor = "#F3EEE3"           # ivory paper
-secondaryBackgroundColor = "#E9E2D2"  # sand: inputs, code blocks, table headers
-textColor = "#1C1B17"                 # ink
-linkColor = "#7A561C"
-borderColor = "#D8CFBC"
-dataframeHeaderBackgroundColor = "#E9E2D2"
-baseRadius = "6px"
-buttonRadius = "6px"
+primaryColor = "#6A4CD4"              # purple: buttons, focus, selected items
+backgroundColor = "#F6F4FF"           # lavender page
+secondaryBackgroundColor = "#EEEAFD"  # inputs, code blocks, table headers
+textColor = "#2B2A44"                 # ink
+linkColor = "#6A4CD4"
+borderColor = "#E3DEF8"
+dataframeHeaderBackgroundColor = "#EEEAFD"
+baseRadius = "10px"
+buttonRadius = "10px"
 font = "Instrument Sans, Segoe UI, sans-serif"
-headingFont = "Fraunces, Georgia, serif"
+headingFont = "Instrument Sans, Segoe UI, sans-serif"
 codeFont = "JetBrains Mono, Consolas, monospace"
-headingFontWeights = [600, 600, 600, 600, 600, 600]
-chartCategoricalColors = ["#1E3A2F", "#B08A3E", "#7C9A86", "#A94A26", "#4F6B7A", "#C9B48A"]
+headingFontWeights = [700, 700, 700, 700, 700, 700]
+chartCategoricalColors = ["#6A4CD4", "#429A7B", "#E0687A", "#3A2872", "#E0A93B", "#8D7BE0"]
 
 [[theme.fontFaces]]
 family = "Instrument Sans"
 url = "app/static/fonts/instrument-sans.woff2"
 weight = "400 700"
-
-[[theme.fontFaces]]
-family = "Fraunces"
-url = "app/static/fonts/fraunces.woff2"
-weight = "100 900"
 
 [[theme.fontFaces]]
 family = "JetBrains Mono"
@@ -39,11 +35,11 @@ url = "app/static/fonts/jetbrains-mono-600.woff"
 weight = "600"
 
 [theme.sidebar]
-backgroundColor = "#1E3A2F"
-secondaryBackgroundColor = "#284A3C"
-textColor = "#F3EEE3"
-primaryColor = "#E2C27A"
-borderColor = "#35574A"
+backgroundColor = "#3A2872"
+secondaryBackgroundColor = "#4A3790"
+textColor = "#E6E0FF"
+primaryColor = "#C9BCFF"
+borderColor = "#4F3E92"
 
 [server]
 enableStaticServing = true      # serves static/ so the bundled fonts load
