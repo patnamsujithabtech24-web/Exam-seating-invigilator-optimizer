@@ -74,18 +74,18 @@ ORDER BY e.exam_date, e.start_time, r.room_name, e.course_code;
 
 | faculty | department | course_code | exam_date | start_time | room_name |
 |---|---|---|---|---|---|
-| Prof. Patil | CSE | AI23 | 2026-12-07 | 14:00 | Manthan No.1 |
-| Prof. Patil | CSE | AI24 | 2026-12-07 | 14:00 | Manthan No.1 |
-| Prof. Patil | CSE | CE23 | 2026-12-07 | 14:00 | Manthan No.1 |
-| Prof. Patil | CSE | CE24 | 2026-12-07 | 14:00 | Manthan No.1 |
-| Prof. Patil | CSE | EE24 | 2026-12-07 | 14:00 | Manthan No.1 |
-| Prof. Patil | CSE | EE25 | 2026-12-07 | 14:00 | Manthan No.1 |
-| Prof. Patil | CSE | ME23 | 2026-12-07 | 14:00 | Manthan No.1 |
-| Prof. Patil | CSE | ME24 | 2026-12-07 | 14:00 | Manthan No.1 |
-| Dr. Deshmukh | ECE | AI23 | 2026-12-07 | 14:00 | Manthan No.2 |
-| Dr. Deshmukh | ECE | AI24 | 2026-12-07 | 14:00 | Manthan No.2 |
-| Dr. Deshmukh | ECE | CE23 | 2026-12-07 | 14:00 | Manthan No.2 |
-| Dr. Deshmukh | ECE | CE24 | 2026-12-07 | 14:00 | Manthan No.2 |
+| Dr. Sharma | CSE | AI23 | 2026-12-07 | 14:00 | Manthan No.1 |
+| Dr. Sharma | CSE | AI24 | 2026-12-07 | 14:00 | Manthan No.1 |
+| Dr. Sharma | CSE | CE23 | 2026-12-07 | 14:00 | Manthan No.1 |
+| Dr. Sharma | CSE | CE24 | 2026-12-07 | 14:00 | Manthan No.1 |
+| Dr. Sharma | CSE | EE24 | 2026-12-07 | 14:00 | Manthan No.1 |
+| Dr. Sharma | CSE | EE25 | 2026-12-07 | 14:00 | Manthan No.1 |
+| Dr. Sharma | CSE | ME23 | 2026-12-07 | 14:00 | Manthan No.1 |
+| Dr. Sharma | CSE | ME24 | 2026-12-07 | 14:00 | Manthan No.1 |
+| Prof. Patil | CSE | AI23 | 2026-12-07 | 14:00 | Manthan No.2 |
+| Prof. Patil | CSE | AI24 | 2026-12-07 | 14:00 | Manthan No.2 |
+| Prof. Patil | CSE | CE23 | 2026-12-07 | 14:00 | Manthan No.2 |
+| Prof. Patil | CSE | CE24 | 2026-12-07 | 14:00 | Manthan No.2 |
 
 _… 12 more rows (24 in total)_
 
@@ -210,7 +210,7 @@ RETURNING duty_id, exam_id, room_id, faculty_id;
 
 | duty_id | exam_id | room_id | faculty_id |
 |---|---|---|---|
-| 28 | 3 | 6 | 1 |
-| 29 | 3 | 4 | 2 |
-| 30 | 3 | 5 | 3 |
+| 8 | 3 | 4 | 1 |
+| 9 | 3 | 5 | 2 |
+| 10 | 3 | 6 | 3 |
 
