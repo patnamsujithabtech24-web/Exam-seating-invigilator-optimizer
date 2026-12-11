@@ -28,7 +28,7 @@ from report_queries import load_queries, run_query
 
 DSN = os.getenv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/examdb")
 
-st.set_page_config(page_title="Exam Optimizer", page_icon="📝", layout="wide")
+st.set_page_config(page_title="Exam Optimizer", page_icon=":material/event_seat:", layout="wide")
 
 
 # ================================================================ database helpers
@@ -164,7 +164,7 @@ def import_students_ui():
 
 def page_students():
     """Students: add one by one or upload whole classes; list and delete."""
-    st.header("Student Management")
+    ui.header("Records", "Students", "Add students one by one, or upload whole class lists from Excel or CSV.", "02")
     tab1, tab2 = st.tabs(["Add one student", "Upload Excel / CSV (many students)"])
     with tab1:
         with st.form("add_student", clear_on_submit=True):
@@ -185,7 +185,7 @@ def page_students():
 
 def page_faculty():
     """Faculty: add, list, change the maximum invigilation duties, delete."""
-    st.header("Faculty Management")
+    ui.header("Records", "Faculty", "Teachers who can invigilate, and the most duties each one may take.", "03")
     with st.form("add_fac", clear_on_submit=True):
         c = st.columns(4)
         name, dept, email = c[0].text_input("Name"), c[1].text_input("Department"), c[2].text_input("Email")
@@ -207,7 +207,7 @@ def page_faculty():
 def page_rooms():
     """Rooms: add (rows x columns, capacity), list, mark available/unavailable, delete.
     The CHECK constraint capacity <= num_rows * num_cols is enforced by the database."""
-    st.header("Room Management")
+    ui.header("Records", "Rooms", "Exam halls with their rows, columns and usable seats.", "04")
     with st.form("add_room", clear_on_submit=True):
         c = st.columns(4)
         name = c[0].text_input("Room name")
@@ -230,7 +230,7 @@ def page_exams():
     """Exams: add and list exams; register all students matching a branch/semester filter.
     Each registration runs in its own savepoint, so a student blocked by the timetable-clash
     trigger is skipped without undoing the others."""
-    st.header("Exam Management")
+    ui.header("Records", "Exams & registration", "Schedule exams, then register the students who write them.", "05")
     with st.form("add_exam", clear_on_submit=True):
         c = st.columns(5)
         code, cname = c[0].text_input("Course code"), c[1].text_input("Course name")
@@ -250,7 +250,7 @@ def page_exams():
     c = st.columns(3)
     branch = c[0].text_input("Branch filter (blank = all)")
     sem = c[1].number_input("Semester filter (0 = all)", 0, 8, 0)
-    if c[2].button("Register matching students"):
+    if c[2].button("Register matching students", type="primary"):
         studs = query("SELECT student_id FROM students WHERE (%s='' OR branch=%s) AND (%s=0 OR semester=%s)",
                       (branch, branch, sem, sem))
         ok = skipped = 0
@@ -281,7 +281,7 @@ def page_seating():
     Steps: collect waiting students -> read seats already used in that time slot ->
     plan with allocation.plan_seats -> insert every seat in ONE transaction.
     If a trigger rejects any row (capacity, room availability, seat clash) nothing is saved."""
-    st.header("Student Seating Allocation")
+    ui.header("Allocate", "Seating", "Seat every registered student. Courses are mixed so neighbours write different papers.", "06")
     ex, labels = exam_labels()
     rooms = query("SELECT room_id, room_name, capacity, num_cols FROM rooms WHERE available ORDER BY capacity DESC")
     if ex.empty or rooms.empty:
@@ -296,7 +296,7 @@ def page_seating():
     if not eids:
         return
     c1, c2 = st.columns(2)
-    if c1.button("Auto-allocate seats (courses mixed)"):
+    if c1.button("Auto-allocate seats (courses mixed)", type="primary"):
         # 0. the chosen exams must overlap in time, otherwise they cannot share a sitting
         same_slot = query("SELECT bool_and(exam_span(e) && exam_span(%s)) AS ok FROM unnest(%s::int[]) AS e",
                           (eids[0], eids)).ok[0]
@@ -346,7 +346,7 @@ def page_invigilation():
     same sitting, so one teacher covers the whole room; then (2) the least-loaded teachers with
     duties left. The duty_check trigger rejects overlaps and over-limit duties, in which case the
     next candidate is tried. Manual assignment shows the trigger's message if a rule is broken."""
-    st.header("Invigilator Allocation")
+    ui.header("Allocate", "Invigilators", "Give every occupied hall one teacher, fairly and without clashes.", "07")
     ex = query("SELECT exam_id, course_code, exam_date FROM exams ORDER BY exam_date")
     if ex.empty:
         st.warning("No exams yet.")
@@ -359,7 +359,7 @@ def page_invigilation():
         st.info("Allocate seating first, since only seated rooms need invigilators.")
         return
 
-    if st.button("Auto-assign (least-loaded eligible faculty)"):
+    if st.button("Auto-assign (least-loaded eligible faculty)", type="primary"):
         assigned = query("SELECT room_id FROM invigilation_duty WHERE exam_id=%s", (eid,)).room_id.tolist()
         for r in rooms.itertuples():
             if r.room_id in assigned:
@@ -403,7 +403,7 @@ def page_invigilation():
 # ================================================================ output pages
 def page_reports():
     """Read-only reports; each tab reads one database view (joins + aggregates live in SQL)."""
-    st.header("Reports")
+    ui.header("Publish", "Reports", "Live summaries read from the database views.", "10")
     t1, t2, t3, t4, t5 = st.tabs(["Exam summary", "Faculty workload", "Seating chart",
                                   "Invigilation duties", "Duty history"])
     t1.dataframe(query("SELECT * FROM v_exam_summary ORDER BY exam_date, start_time"), width="stretch")
@@ -419,9 +419,8 @@ def page_reports():
 def page_sql_queries():
     """Shows every query from sql/report_queries.sql with its live result (for the report and demo).
     UPDATE / DELETE run inside a rolled-back transaction, so the data is never changed here."""
-    st.header("SQL Queries")
-    st.caption("Queries from sql/report_queries.sql, run live on this database. "
-               "UPDATE and DELETE are rolled back after showing their effect.")
+    ui.header("Publish", "SQL queries", "Queries from sql/report_queries.sql, run live on this database. "
+              "UPDATE and DELETE are rolled back after showing their effect.", "11")
     queries = load_queries()
     kinds = ["All"] + sorted({q.kind for q in queries})
     pick = st.segmented_control("Type", kinds, default="All")
@@ -441,15 +440,12 @@ def page_sql_queries():
 
 def build_notice_html(df: pd.DataFrame, title: str) -> str:
     """Printable page: one room per printed page, ready for the exam-room door."""
-    parts = [f"<html><head><meta charset='utf-8'><title>{title}</title><style>"
-             "body{font-family:Arial,sans-serif;margin:24px}h1,h2{text-align:center;margin:4px}"
-             "table{border-collapse:collapse;width:100%;margin-top:14px}"
-             "th,td{border:1px solid #333;padding:6px 10px;text-align:center}"
-             "th{background:#e8e8e8}.pb{page-break-after:always}</style></head><body>"]
+    parts = [f"<html><head><meta charset='utf-8'><title>{title}</title><style>{ui.NOTICE_CSS}</style></head><body>"]
     for room, g in df.groupby("Room"):
         info = g.iloc[0]
-        parts.append(f"<div class='pb'><h1>{title}</h1><h2>Room {room} | {', '.join(g['Course'].unique())} | "
-                     f"{info['Date']} | {info['Time']}</h2>"
+        parts.append(f"<div class='pb'><div class='eb'>{title}</div><h1>Room {room}</h1>"
+                     f"<h2>{', '.join(g['Course'].unique())} &nbsp;·&nbsp; {info['Date']} &nbsp;·&nbsp; {info['Time']}"
+                     f" &nbsp;·&nbsp; {len(g)} students</h2>"
                      + g[["Seat No", "Row", "Column", "Roll No", "Name"]].to_html(index=False, border=0)
                      + "</div>")
     parts.append("</body></html>")
@@ -458,7 +454,7 @@ def build_notice_html(df: pd.DataFrame, title: str) -> str:
 
 def page_notice():
     """Notice-board output: roll-number lookup, per-room tables and a printable page."""
-    st.header("Seating Notice (for the notice board)")
+    ui.header("Publish", "Seating notice", "Roll-number lookup and lists for the main notice board.", "09")
     dates = query("SELECT DISTINCT e.exam_date FROM seating_allocation s "
                   "JOIN exams e ON e.exam_id = s.exam_id ORDER BY e.exam_date")
     if dates.empty:
@@ -505,58 +501,46 @@ def page_notice():
                          file_name=f"seating_{d}.csv", mime="text/csv")
 
 
-# Seat-map colours (one per course) and styles for the printable hall plan
-PALETTE = ["#fde68a", "#bfdbfe", "#bbf7d0", "#fbcfe8", "#ddd6fe", "#fed7aa"]
-MAP_CSS = ("body{font-family:'Segoe UI',Arial,sans-serif;background:#f3f0ff;margin:0;padding:16px;color:#1f1b3a}"
-           ".card{background:#fff;border-radius:18px;box-shadow:0 6px 20px rgba(80,60,180,.15);max-width:900px;"
-           "margin:0 auto 24px;padding:18px;page-break-after:always}"
-           ".hd{background:#e7e1ff;border-radius:12px;padding:10px 14px;font-weight:700;color:#3b2a99;font-size:18px}"
-           ".meta{margin:12px 4px;font-size:14px;line-height:1.7}"
-           ".room{background:#ddd5ff;border-radius:10px;text-align:center;font-weight:700;padding:8px;margin:8px 0}"
-           ".grid{display:grid;gap:8px}"
-           ".seat{border-radius:8px;text-align:center;padding:6px 2px;font-size:11px;border:1px solid #c9bfff}"
-           ".seat b{display:block;font-size:13px}.seat small{color:#444;font-size:10px}"
-           ".seat.empty{background:#fafafa;border:1px dashed #ccc;color:#aaa}"
-           ".ok{background:#dff6e7;color:#1a7a3e;border-radius:10px;text-align:center;padding:10px;"
-           "font-weight:600;margin-top:12px}.ok.warn{background:#fdecea;color:#a12b1f}.tag{padding:2px 10px;border-radius:12px;border:1px solid #aaa;margin-right:6px}")
-
-
 def build_seat_map_html(df, rooms, duty):
-    """One card per room (printable, one room per page), styled like a notice-board poster."""
+    """Printable hall plan: one sheet per room (one room per printed page), drawn like the hall itself,
+    with the front desk at the top. Each seat shows row-column, roll number and course code; the course
+    colour helps the eye, but the printed code carries the meaning."""
     from datetime import datetime
     from html import escape
     codes = sorted(df.course_code.unique())
-    color = {c: PALETTE[i % len(PALETTE)] for i, c in enumerate(codes)}
+    colour = {c: ui.COURSE_COLOURS[i % len(ui.COURSE_COLOURS)] for i, c in enumerate(codes)}
     d0 = df.iloc[0]
-    date = pd.to_datetime(d0.exam_date).strftime("%d-%m-%Y")
-    time = datetime.strptime(str(d0.start_time)[:5], "%H:%M").strftime("%I:%M %p")
-    legend = "".join(f"<span class='tag' style='background:{color[c]}'>{escape(c)}</span>" for c in codes)
-    h = [f"<html><head><meta charset='utf-8'><style>{MAP_CSS}</style></head><body>"]
+    date = pd.to_datetime(d0.exam_date).strftime("%A, %d %B %Y")
+    time = datetime.strptime(str(d0.start_time)[:5], "%H:%M").strftime("%I:%M %p").lstrip("0")
+    h = [f"<html><head><meta charset='utf-8'><style>{ui.SEATMAP_CSS}</style></head><body>"]
     for rm in rooms.itertuples():
         sub = df[df.room_name == rm.room_name]
         if sub.empty:
             continue
         cells = {(r.seat_row, r.seat_col): r for r in sub.itertuples()}
-        inv = escape(", ".join(duty.get(rm.room_name, [])) or "Not assigned yet")
-        h.append(f"<div class='card'><div class='hd'>🪑 Generated Seating Plan</div><div class='meta'>"
-                 f"<b>Exam:</b> {legend}<br><b>Date:</b> {date} &nbsp;|&nbsp; <b>Time:</b> {time}<br>"
-                 f"<b>Invigilator(s):</b> {inv}</div><div class='room'>Room {escape(rm.room_name)} "
-                 f"(Capacity: {rm.capacity}) &nbsp;|&nbsp; Seated: {len(sub)}</div>"
+        inv = escape(", ".join(duty.get(rm.room_name, [])) or "not assigned yet")
+        counts = sub.course_code.value_counts()
+        legend = "".join(f"<span style='background:{colour[c]}66;border-top:3px solid {colour[c]}'>{escape(c)}"
+                         f" <em>{counts[c]}</em></span>" for c in codes if c in counts)
+        h.append(f"<div class='sheet'><div class='top'><div><div class='eb'>Hall plan · {date} · {time}</div>"
+                 f"<h1>{escape(rm.room_name)}</h1></div><div class='meta'>Invigilator <b>{inv}</b><br>"
+                 f"Seated <b>{len(sub)}</b> of {rm.capacity} &nbsp;·&nbsp; {len(counts)} course(s)</div></div>"
+                 f"<div class='legend'>{legend}</div><div class='front'>Front · invigilator's desk</div>"
                  f"<div class='grid' style='grid-template-columns:repeat({rm.num_cols},1fr)'>")
         for r in range(1, rm.num_rows + 1):
             for c in range(1, rm.num_cols + 1):
                 x = cells.get((r, c))
                 if x:
-                    h.append(f"<div class='seat' style='background:{color[x.course_code]}'><small>R{r}-C{c}</small>"
-                             f"<b>{escape(x.roll_no)}</b><small>{escape(x.course_code)}</small></div>")
+                    col = colour[x.course_code]
+                    h.append(f"<div class='seat' style='background:{col}55;border-top-color:{col}'>"
+                             f"<small>R{r}·C{c}</small><b>{escape(x.roll_no)}</b><small>{escape(x.course_code)}</small></div>")
                 else:
-                    h.append(f"<div class='seat empty'><small>R{r}-C{c}</small><b>-</b></div>")
+                    h.append(f"<div class='seat empty'><small>R{r}·C{c}</small><b>—</b></div>")
         # real check, not a fixed message: count same-course neighbours in this room
         pairs = count_same_course_pairs(dict(zip(sub.seat_no, sub.course_code)), rm.num_cols)
-        h.append("</div>" + ("<div class='ok'>✔ No two students of the same course sit side by side "
-                             "or one behind the other.</div>" if pairs == 0 else
-                             f"<div class='ok warn'>⚠ {pairs} same-course neighbour pair(s) in this room.</div>")
-                 + "</div>")
+        check = ("<span class='ok'>No two students of the same course sit side by side or one behind the other.</span>"
+                 if pairs == 0 else f"<span class='warn'>{pairs} same-course neighbour pair(s) in this room.</span>")
+        h.append(f"</div><div class='foot'>{check}<span>Exam Seating &amp; Invigilation Optimizer</span></div></div>")
     h.append("</body></html>")
     return "".join(h)
 
@@ -564,13 +548,14 @@ def build_seat_map_html(df, rooms, duty):
 def page_seat_map():
     """Visual hall plan for one date + time: every room as a grid, coloured by course, with its invigilator."""
     import streamlit.components.v1 as components
-    st.header("Seating Map (print and paste outside the room)")
+    ui.header("Publish", "Seating map", "The hall plan to print and paste on each door.", "08")
     slots = query("SELECT DISTINCT exam_date, start_time FROM v_seating_chart ORDER BY 1, 2")
     if slots.empty:
         st.info("No seating allocated yet.")
         return
     opts = [(r.exam_date, r.start_time) for r in slots.itertuples()]
-    sel = st.selectbox("Exam date and time", opts, format_func=lambda s: f"{s[0]}  {str(s[1])[:5]}")
+    sel = st.selectbox("Exam date and time", opts,
+                       format_func=lambda s: f"{pd.Timestamp(s[0]).strftime('%a %d %b %Y')} · {str(s[1])[:5]}")
     df = query("SELECT * FROM v_seating_chart WHERE exam_date=%s AND start_time=%s ORDER BY room_name, seat_no", sel)
     rooms = query("SELECT room_name, num_rows, num_cols, capacity FROM rooms ORDER BY room_name")
     inv = query("SELECT room_name, faculty_name FROM v_invigilation_details WHERE exam_date=%s AND start_time=%s", sel)
@@ -586,54 +571,118 @@ def page_seat_map():
 
 
 def page_dashboard():
-    """Home page: totals, the next upcoming exam with its readiness, and quick links."""
-    ui.hero()
-    c = query("SELECT (SELECT COUNT(*) FROM students) s, (SELECT COUNT(*) FROM faculty) f, "
-              "(SELECT COUNT(*) FROM exams) e, (SELECT COUNT(*) FROM rooms) r").iloc[0]
-    ui.stats([("🎓", c.s, "Students", "#e0d9ff"), ("👩‍🏫", c.f, "Faculty", "#ffe0f0"),
-              ("📝", c.e, "Exams", "#d9f5e5"), ("🚪", c.r, "Rooms", "#ffe8d1")])
-    nxt = query("SELECT s.*, e.course_name FROM v_exam_summary s JOIN exams e USING(exam_id) "
-                "WHERE s.exam_date >= CURRENT_DATE ORDER BY s.exam_date, s.start_time LIMIT 1")
-    if nxt.empty:
-        st.markdown("<div class='panel'><h3>📅 Upcoming Exam</h3>No upcoming exams. Add one in "
-                    "<b>Exams &amp; Registration</b>.</div>", unsafe_allow_html=True)
-    else:
-        n = nxt.iloc[0]
-        def chip(done, text):
-            return f"<span class='chip {'g' if done else 'r'}'>{'✔' if done else '✖'} {text}</span>"
-        st.markdown(f"<div class='panel'><h3>📅 Upcoming Exam</h3><b>{n.course_code} - {n.course_name or ''}</b><br>"
-                    f"{n.exam_date} &nbsp;|&nbsp; ⏰ {str(n.start_time)[:5]} &nbsp;|&nbsp; {n.duration_min} min<br>"
-                    + chip(n.registered > 0, f"{n.registered} registered")
-                    + chip(n.registered > 0 and n.seated >= n.registered, f"{n.seated} seated")
-                    + chip(n.invigilators > 0, f"{n.invigilators} invigilator(s)") + "</div>", unsafe_allow_html=True)
-    st.subheader("Quick actions")
-    go = lambda page: st.session_state.update(menu=page)
-    cols = st.columns(5)
-    for col, (label, page) in zip(cols, [("Add students", "🎓 Students"), ("Manage exams", "📝 Exams & Registration"),
-                                          ("Allocate seats", "🪑 Seating Allocation"),
-                                          ("Assign invigilators", "🧑‍🏫 Invigilator Allocation"),
-                                          ("Seating map", "🗺️ Seating Map")]):
-        col.button(label, on_click=go, args=(page,), width="stretch")
+    """Home page: one sitting (date + start time) at a glance: its readiness, hall occupancy and duty load.
+    The next sitting is shown first; any other sitting can be picked. Every figure comes from a query."""
+    from html import escape
+    c = query("""SELECT (SELECT COUNT(*) FROM students) s, (SELECT COUNT(DISTINCT branch) FROM students) b,
+                        (SELECT COUNT(*) FROM faculty) f,
+                        (SELECT COUNT(DISTINCT faculty_id) FROM invigilation_duty) fd,
+                        (SELECT COUNT(*) FROM rooms) r, (SELECT COUNT(*) FROM rooms WHERE available) ra,
+                        (SELECT COUNT(*) FROM exams) e,
+                        (SELECT COUNT(*) FROM exams WHERE exam_date >= CURRENT_DATE) eu,
+                        (SELECT COUNT(*) FROM seating_allocation) seated,
+                        -- one teacher in one hall in one time slot = one duty (same rule as duty_check)
+                        (SELECT COUNT(*) FROM (SELECT DISTINCT d.faculty_id, d.room_id, e.exam_date, e.start_time
+                                               FROM invigilation_duty d JOIN exams e USING (exam_id)) x) shifts""").iloc[0]
+    sittings = query("""SELECT exam_date, start_time, COUNT(*) AS exams, exam_date >= CURRENT_DATE AS upcoming
+                        FROM exams GROUP BY exam_date, start_time ORDER BY exam_date, start_time""")
+    today = pd.Timestamp.now().strftime("%A, %d %B %Y")
+    head, pick = st.columns([1.55, 1], gap="large", vertical_alignment="bottom")
+    head.markdown(f"<div class='mast-l'><div class='eyebrow'><i>01</i>Exam cell · {today}</div>"
+                  f"<h1>Every seat<br><em>accounted for.</em></h1><p>{c.seated} students seated · {c.shifts} "
+                  f"invigilation duties · {c.eu} upcoming exam(s)</p></div>", unsafe_allow_html=True)
+    summ, d, t = pd.DataFrame(), None, None
+    with pick:
+        if sittings.empty:
+            st.markdown("<div class='eyebrow'>Sitting</div><p class='empty'>No exams scheduled yet.</p>",
+                        unsafe_allow_html=True)
+        else:
+            up = sittings.index[sittings.upcoming]
+            default = int(up[0]) if len(up) else len(sittings) - 1      # next sitting, else the latest one
+            idx = st.selectbox("Sitting", sittings.index, index=default, format_func=lambda i: (
+                f"{pd.Timestamp(sittings.exam_date[i]).strftime('%a %d %b %Y')} · {str(sittings.start_time[i])[:5]}"
+                f"  ({sittings.exams[i]} exam{'s' if sittings.exams[i] != 1 else ''}"
+                f"{', next' if i == default and len(up) else ''})"))
+            d, t = sittings.exam_date[idx], sittings.start_time[idx]
+            summ = query("SELECT course_code, registered, seated, invigilators FROM v_exam_summary "
+                         "WHERE exam_date=%s AND start_time=%s ORDER BY course_code", (d, t))
+            st.markdown("<div class='chips'>" + "".join(f"<span>{escape(x)}</span>" for x in summ.course_code)
+                        + "</div>", unsafe_allow_html=True)
+    st.markdown("<div class='mast-rule'></div>", unsafe_allow_html=True)
+    ui.ledger([(c.s, "Students", f"in {c.b} branch(es)"), (c.f, "Faculty", f"{c.fd} on duty"),
+               (c.r, "Halls", f"{c.ra} available"), (c.e, "Exams", f"{c.eu} upcoming")])
+
+    left, right = st.columns([1.05, 1], gap="large")
+    with left:
+        if summ.empty:
+            ui.panel("Readiness", "<p class='empty'>Add an exam to see its progress here.</p>")
+        else:
+            halls = query("SELECT COUNT(DISTINCT room_name) h FROM v_seating_chart WHERE exam_date=%s AND start_time=%s",
+                          (d, t)).h[0]
+            covered = query("SELECT COUNT(DISTINCT room_name) h FROM v_invigilation_details "
+                            "WHERE exam_date=%s AND start_time=%s", (d, t)).h[0]
+            rows = [("Seated", "of registered students", int(summ.seated.sum()), int(summ.registered.sum())),
+                    ("Halls covered", "with an invigilator", int(covered), int(halls))]
+            ui.panel("Readiness", ui.bar_list(rows), f"{len(summ)} exam(s) sharing the halls in this sitting")
+        wl = query("SELECT name, department, duties, max_duties FROM v_faculty_workload "
+                   "ORDER BY duties DESC, name LIMIT 6")
+        if wl.empty:
+            ui.panel("Duty load", "<p class='empty'>No faculty added yet.</p>")
+        else:
+            ui.panel("Duty load", ui.bar_list([(r.name, r.department, int(r.duties), int(r.max_duties))
+                                               for r in wl.itertuples()], "capacity"), "Busiest teachers against their limit")
+    with right:
+        if summ.empty:
+            ui.panel("Hall occupancy", "<p class='empty'>No sitting to show yet.</p>")
+        else:
+            occ = query("""SELECT s.room_name, r.capacity, COUNT(DISTINCT s.seat_no) AS seated,
+                                  COALESCE(string_agg(DISTINCT i.faculty_name, ', '), 'no invigilator yet') AS inv
+                           FROM v_seating_chart s JOIN rooms r ON r.room_name = s.room_name
+                           LEFT JOIN v_invigilation_details i ON i.room_name = s.room_name
+                                AND i.exam_date = s.exam_date AND i.start_time = s.start_time
+                           WHERE s.exam_date=%s AND s.start_time=%s
+                           GROUP BY s.room_name, r.capacity ORDER BY s.room_name""", (d, t))
+            body = (ui.bar_list([(r.room_name, r.inv, int(r.seated), int(r.capacity)) for r in occ.itertuples()], "capacity")
+                    if not occ.empty else "<p class='empty'>No seats allocated for this sitting yet.</p>")
+            ui.panel("Hall occupancy", body, "Seated students against hall capacity")
+        st.markdown("<div class='eyebrow' style='margin:.4rem 0 .6rem'>Go to</div>", unsafe_allow_html=True)
+        for key in ("students", "exams", "seating", "invigilation", "seat_map"):
+            st.page_link(PAGES[key], width="stretch")
 
 
 # ================================================================ main: login, menu, dispatch
-PAGES = {"🏠 Dashboard": page_dashboard, "🎓 Students": page_students, "👩‍🏫 Faculty": page_faculty,
-         "🚪 Rooms": page_rooms, "📝 Exams & Registration": page_exams, "🪑 Seating Allocation": page_seating,
-         "🧑‍🏫 Invigilator Allocation": page_invigilation, "🗺️ Seating Map": page_seat_map,
-         "📄 Seating Notice": page_notice, "📊 Reports": page_reports, "🧮 SQL Queries": page_sql_queries}
-
 ui.inject_css()
 if not st.session_state.get("auth"):
     ui.login()
     st.stop()
-st.session_state.setdefault("menu", "🏠 Dashboard")
-st.sidebar.markdown("<div class='brand'>🎓 <b>Exam Optimizer</b><br><small>Smarter Allocation. Fairer Exams."
-                    "</small></div>", unsafe_allow_html=True)
-choice = st.sidebar.radio("Menu", list(PAGES), key="menu", label_visibility="collapsed")
-if st.sidebar.button("Logout"):
-    st.session_state.auth = False
-    st.rerun()
+
+ui.logo()
+# every page: (function, title in the menu, Material icon, address in the browser)
+PAGES = {key: st.Page(fn, title=title, icon=f":material/{icon}:", url_path=key, default=(key == "dashboard"))
+         for key, fn, title, icon in [
+             ("dashboard", page_dashboard, "Dashboard", "space_dashboard"),
+             ("students", page_students, "Students", "school"),
+             ("faculty", page_faculty, "Faculty", "co_present"),
+             ("rooms", page_rooms, "Rooms", "meeting_room"),
+             ("exams", page_exams, "Exams & registration", "event_note"),
+             ("seating", page_seating, "Seating", "event_seat"),
+             ("invigilation", page_invigilation, "Invigilators", "supervisor_account"),
+             ("seat_map", page_seat_map, "Seating map", "grid_view"),
+             ("notice", page_notice, "Seating notice", "campaign"),
+             ("reports", page_reports, "Reports", "bar_chart"),
+             ("sql", page_sql_queries, "SQL queries", "database")]}
+nav = st.navigation({"Overview": [PAGES["dashboard"]],
+                     "Records": [PAGES[k] for k in ("students", "faculty", "rooms", "exams")],
+                     "Allocate": [PAGES["seating"], PAGES["invigilation"]],
+                     "Publish": [PAGES[k] for k in ("seat_map", "notice", "reports", "sql")]})
+with st.sidebar:
+    st.markdown(f"<div class='side-foot'>Signed in as <b>{st.session_state.get('user', 'admin')}</b><br>"
+                "PostgreSQL · Streamlit</div>", unsafe_allow_html=True)
+    if st.button("Sign out", icon=":material/logout:", width="stretch"):
+        st.session_state.auth = False
+        st.rerun()
 try:
-    PAGES[choice]()
+    nav.run()
 except psycopg.OperationalError as e:
-    ui.err(f"Cannot connect to the database. Check DATABASE_URL / PGPASSWORD.\n{e}", "Connection Error!")
+    ui.err(f"Cannot connect to the database.\n{e}", "Connection error",
+           "Check that PostgreSQL is running and that DATABASE_URL and PGPASSWORD are set.")

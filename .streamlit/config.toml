@@ -1,7 +1,52 @@
+# "Hall Ledger" theme: ivory paper, forest-green ink, muted brass accents.
+# Fonts are bundled in static/fonts (SIL Open Font License), so the app looks the same offline.
+
 [theme]
 base = "light"
-primaryColor = "#5B3FD0"
-backgroundColor = "#F3F0FF"
-secondaryBackgroundColor = "#FFFFFF"
-textColor = "#2D1B69"
-font = "sans serif"
+primaryColor = "#1E3A2F"              # forest green: buttons, focus, selected items
+backgroundColor = "#F3EEE3"           # ivory paper
+secondaryBackgroundColor = "#E9E2D2"  # sand: inputs, code blocks, table headers
+textColor = "#1C1B17"                 # ink
+linkColor = "#7A561C"
+borderColor = "#D8CFBC"
+dataframeHeaderBackgroundColor = "#E9E2D2"
+baseRadius = "6px"
+buttonRadius = "6px"
+font = "Instrument Sans, Segoe UI, sans-serif"
+headingFont = "Fraunces, Georgia, serif"
+codeFont = "JetBrains Mono, Consolas, monospace"
+headingFontWeights = [600, 600, 600, 600, 600, 600]
+chartCategoricalColors = ["#1E3A2F", "#B08A3E", "#7C9A86", "#A94A26", "#4F6B7A", "#C9B48A"]
+
+[[theme.fontFaces]]
+family = "Instrument Sans"
+url = "app/static/fonts/instrument-sans.woff2"
+weight = "400 700"
+
+[[theme.fontFaces]]
+family = "Fraunces"
+url = "app/static/fonts/fraunces.woff2"
+weight = "100 900"
+
+[[theme.fontFaces]]
+family = "JetBrains Mono"
+url = "app/static/fonts/jetbrains-mono-400.woff"
+weight = "400"
+
+[[theme.fontFaces]]
+family = "JetBrains Mono"
+url = "app/static/fonts/jetbrains-mono-600.woff"
+weight = "600"
+
+[theme.sidebar]
+backgroundColor = "#1E3A2F"
+secondaryBackgroundColor = "#284A3C"
+textColor = "#F3EEE3"
+primaryColor = "#E2C27A"
+borderColor = "#35574A"
+
+[server]
+enableStaticServing = true      # serves static/ so the bundled fonts load
+
+[client]
+toolbarMode = "minimal"
