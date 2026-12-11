@@ -1,5 +1,5 @@
 """Tries to BREAK every rule on purpose and checks the database blocks it.
-Run:  python test_blocked_cases.py      (uses DATABASE_URL; PGPASSWORD if the URL has no password)
+Run:  python tests/test_blocked_cases.py      (uses DATABASE_URL; PGPASSWORD if the URL has no password)
 Everything is rolled back at the end, so your data is never changed."""
 import os
 import psycopg

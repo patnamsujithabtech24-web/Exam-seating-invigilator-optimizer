@@ -1,5 +1,6 @@
 -- GSV demo data: halls, faculty, 8 exams on 07 Dec 2026 (AN session), and registrations.
--- Run it AFTER uploading gsv_sample_students.xlsx in the app. Safe to run twice.
+-- Run it AFTER uploading data/gsv_sample_students.xlsx in the app. Safe to run twice.
+-- psql -U postgres -d examdb -f sql/gsv_demo_setup.sql
 
 INSERT INTO rooms(room_name, num_rows, num_cols, capacity) VALUES
  ('Manthan No.1', 8, 12, 96), ('Manthan No.2', 8, 12, 96), ('Manthan No.3', 8, 12, 96)

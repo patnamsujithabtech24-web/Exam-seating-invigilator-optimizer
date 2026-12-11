@@ -1,5 +1,5 @@
 -- Exam Seating and Invigilator Allocation Optimizer
--- Run: psql -U postgres -d examdb -f schema.sql
+-- Run from the project folder: psql -U postgres -d examdb -f sql/schema.sql
 
 DROP VIEW  IF EXISTS v_exam_summary, v_faculty_workload, v_seating_chart, v_invigilation_details CASCADE;
 DROP TABLE IF EXISTS duty_history, invigilation_duty, seating_allocation,

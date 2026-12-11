@@ -1,5 +1,5 @@
 """Checks the GSV demo (07 Dec 2026) after you have allocated seats and invigilators.
-Run:  python verify_gsv_demo.py        (uses DATABASE_URL, default postgresql://postgres@localhost:5432/examdb)
+Run:  python tests/verify_gsv_demo.py        (uses DATABASE_URL, default postgresql://postgres@localhost:5432/examdb)
 It only READS the database."""
 import os
 import psycopg
