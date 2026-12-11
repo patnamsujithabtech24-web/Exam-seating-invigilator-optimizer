@@ -243,8 +243,8 @@ def login():
                     "Invigilation Optimizer</h1><p>Use the exam-cell account to continue.</p></div>",
                     unsafe_allow_html=True)
         with st.form("login"):
-            u = st.text_input("Username", placeholder="admin")
-            p = st.text_input("Password", type="password")
+            u = st.text_input("Username", placeholder="Enter username")
+            p = st.text_input("Password", type="password", placeholder="Enter password")
             if st.form_submit_button("Sign in", type="primary", width="stretch"):
                 if hmac.compare_digest(u.encode(), user.encode()) and hmac.compare_digest(p.encode(), pw.encode()):
                     st.session_state.auth = True
