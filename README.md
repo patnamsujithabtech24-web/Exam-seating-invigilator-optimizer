@@ -63,6 +63,25 @@ Arranging end-semester exams by hand (usually in Excel) is slow and error-prone:
 | **Visual Studio Code** | Development environment |
 | **Git and GitHub** | Version control and sharing |
 
+### Software requirements
+| Software | Version | Purpose |
+|---|---|---|
+| Operating system | Windows 10/11 (Linux and macOS also work) | Runs everything |
+| Python | 3.11 or newer | Runs the application |
+| PostgreSQL | 18 (also tested on 16) | The database |
+| Python packages | see `requirements.txt` | streamlit, psycopg, pandas, openpyxl |
+| Web browser | Chrome or Edge | Opens the app |
+| Optional | VS Code, Git | Editing and version control |
+
+### Database configuration
+| Setting | Value used |
+|---|---|
+| Database name | `examdb` |
+| User / host / port | `postgres` / `localhost` / `5432` |
+| Connection | environment variable `DATABASE_URL` (the password goes in `PGPASSWORD`) |
+| Created by | `schema.sql`: 8 tables, 4 triggers, 4 views and sample data |
+| App login | `admin` / `admin123` (change with `APP_USER` and `APP_PASS`) |
+
 ---
 
 ## 4. How it works
@@ -212,6 +231,9 @@ Use the sidebar menu. The normal order is: **data, exams, registration, seating,
 | **Seating Map** | Choose a date and time to see each hall as a colour-coded grid; download the printable HTML or the CSV |
 | **Seating Notice** | Look up a roll number, or view tables by room (for the hall door) or by roll number (for the main notice board) |
 | **Reports** | Five tabs: exam summary, faculty workload (with chart), seating chart, invigilation duties, duty history |
+├── report_queries.sql git add .
+git commit -m "Add software requirements, database configuration and report queries"
+git push
 
 **Green card** = the action worked. **Red card** = the database refused it because a rule would be broken; read the message.
 
