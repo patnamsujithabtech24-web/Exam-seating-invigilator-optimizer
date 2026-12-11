@@ -7,6 +7,7 @@ import pandas as pd
 import psycopg
 import streamlit as st
 import ui
+from allocation import NotEnoughSeats, Room, plan_seats
 
 DSN = os.getenv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/examdb")
 
@@ -231,20 +232,7 @@ def exam_labels():
     return ex, {r.exam_id: f"{r.course_code} | {r.exam_date} {str(r.start_time)[:5]}" for r in ex.itertuples()}
 
 
-def seat_order(cap, cols):
-    """Seat numbers in a 'shifted' order: each row is rotated by one more place than the row before,
-    so students of the same course never end up directly in front of / behind each other."""
-    order = []
-    for r in range(-(-cap // cols)):
-        for c in range(cols):
-            n = r * cols + (c + r) % cols + 1
-            if n <= cap:
-                order.append(n)
-    return order
-
-
 def page_seating():
-    from itertools import zip_longest
     st.header("Student Seating Allocation")
     ex, labels = exam_labels()
     rooms = query("SELECT room_id, room_name, capacity, num_cols FROM rooms WHERE available ORDER BY capacity DESC")
@@ -261,38 +249,34 @@ def page_seating():
         return
     c1, c2 = st.columns(2)
     if c1.button("Auto-allocate seats (courses mixed)"):
-        groups = []
-        for e in eids:
-            ids = query("""SELECT r.student_id FROM exam_registration r JOIN students s USING(student_id)
-                           WHERE r.exam_id=%s AND NOT EXISTS (SELECT 1 FROM seating_allocation a
-                           WHERE a.exam_id=r.exam_id AND a.student_id=r.student_id)
-                           ORDER BY s.roll_no""", (e,)).student_id.tolist()
-            groups.append([(e, int(s)) for s in ids])
-        # round-robin: one student of course A, one of B, one of C ... so neighbours differ
-        mixed = [x for tup in zip_longest(*groups) for x in tup if x is not None]
+        # 1. waiting students of every chosen exam, in roll-number order
+        groups = {e: query("""SELECT r.student_id FROM exam_registration r JOIN students s USING(student_id)
+                              WHERE r.exam_id=%s AND NOT EXISTS (SELECT 1 FROM seating_allocation a
+                              WHERE a.exam_id=r.exam_id AND a.student_id=r.student_id)
+                              ORDER BY s.roll_no""", (e,)).student_id.astype(int).tolist() for e in eids}
+        # 2. seats already used in these rooms by any exam held at the same time
+        taken = {}
+        for rid in chosen:
+            t = query("SELECT DISTINCT seat_no, exam_id FROM seating_allocation WHERE room_id=%s "
+                      "AND exam_span(exam_id) && exam_span(%s)", (int(rid), eids[0]))
+            taken[int(rid)] = dict(zip(t.seat_no.astype(int), t.exam_id.astype(int)))
+        rooms_used = [Room(int(r), int(rmap.capacity[r]), int(rmap.num_cols[r])) for r in chosen]
         try:
-            with get_conn().transaction():          # all-or-nothing
-                conn, i = get_conn(), 0
-                for rid in chosen:
-                    taken = set()
-                    for e in eids:
-                        taken |= {r[0] for r in conn.execute(
-                            "SELECT seat_no FROM seating_allocation WHERE room_id=%s "
-                            "AND exam_span(exam_id) && exam_span(%s)", (int(rid), e)).fetchall()}
-                    for seat in seat_order(int(rmap.capacity[rid]), int(rmap.num_cols[rid])):
-                        if i >= len(mixed):
-                            break
-                        if seat in taken:
-                            continue
-                        e, s = mixed[i]
-                        conn.execute("INSERT INTO seating_allocation(exam_id,room_id,student_id,seat_no) "
-                                     "VALUES (%s,%s,%s,%s)", (e, int(rid), s, seat))
-                        i += 1
-                if i < len(mixed):
-                    raise RuntimeError(f"Not enough capacity: {len(mixed) - i} students unseated. Nothing saved.")
-            ui.ok(f"Exam seating has been assigned to {len(mixed)} students.", "Allocation Completed!")
-        except (psycopg.Error, RuntimeError) as e:
-            ui.err(getattr(getattr(e, "diag", None), "message_primary", None) or str(e))
+            # 3. plan in Python (neighbour-aware), then save everything in ONE transaction
+            plan, pairs = plan_seats(groups, rooms_used, taken)
+            with get_conn().transaction():          # all-or-nothing: a trigger error undoes every insert
+                with get_conn().cursor() as cur:
+                    cur.executemany("INSERT INTO seating_allocation(exam_id,room_id,student_id,seat_no) "
+                                    "VALUES (%s,%s,%s,%s)", plan)
+            note = ("No two students of the same course sit side by side or one behind the other."
+                    if pairs == 0 else
+                    f"{pairs} same-course neighbour pair(s) could not be avoided with these rooms; "
+                    "add a room to spread students out.")
+            ui.ok(f"Seated {len(plan)} students. {note}", "Allocation completed")
+        except NotEnoughSeats as e:
+            ui.err(str(e))
+        except psycopg.Error as e:
+            ui.err(e.diag.message_primary or str(e))
     if c2.button("Clear seating for these exams"):
         run("DELETE FROM seating_allocation WHERE exam_id = ANY(%s)", (eids,), "Seating cleared.")
     st.dataframe(query("SELECT course_code, room_name, seat_no, seat_row, seat_col, roll_no, student_name "
