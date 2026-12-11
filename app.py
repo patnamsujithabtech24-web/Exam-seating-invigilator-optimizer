@@ -1,13 +1,29 @@
 """Exam Seating and Invigilator Allocation Optimizer (Streamlit + psycopg + PostgreSQL)
+
 Run:  streamlit run app.py
-Set DB via env var DATABASE_URL, e.g. postgresql://postgres:password@localhost:5432/examdb
+The database is set with the environment variable DATABASE_URL,
+e.g. postgresql://postgres@localhost:5432/examdb (password in PGPASSWORD).
+
+How the code is organised
+-------------------------
+- Database helpers .......... get_conn, query, run, delete_by_id
+- Data-entry pages .......... Students (incl. Excel upload), Faculty, Rooms, Exams & Registration
+- Allocation pages .......... Seating Allocation (uses allocation.py), Invigilator Allocation
+- Output pages .............. Seating Map, Seating Notice, Reports, SQL Queries
+- Main ...................... login, sidebar menu, page dispatch (bottom of the file)
+
+All business rules (no clashes, capacity, duty limits) are enforced by constraints and
+triggers in sql/schema.sql and sql/migration_shared_rooms.sql. The app shows the database's
+error message whenever a rule is broken, so the same rules hold for any client, not just this UI.
 """
 import os
+
 import pandas as pd
 import psycopg
 import streamlit as st
+
 import ui
-from allocation import NotEnoughSeats, Room, plan_seats
+from allocation import NotEnoughSeats, Room, count_same_course_pairs, plan_seats
 from report_queries import load_queries, run_query
 
 DSN = os.getenv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/examdb")
@@ -15,12 +31,25 @@ DSN = os.getenv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/e
 st.set_page_config(page_title="Exam Optimizer", page_icon="📝", layout="wide")
 
 
+# ================================================================ database helpers
 @st.cache_resource
-def get_conn():
+def _connect():
+    """Open one shared connection. Autocommit: each statement is saved at once unless
+    it runs inside an explicit `with conn.transaction():` block."""
     return psycopg.connect(DSN, autocommit=True)
 
 
+def get_conn():
+    """Return the shared connection, reconnecting if PostgreSQL was restarted or the link dropped."""
+    conn = _connect()
+    if conn.closed or conn.broken:
+        _connect.clear()
+        conn = _connect()
+    return conn
+
+
 def query(sql, params=None) -> pd.DataFrame:
+    """Run a SELECT with parameters (%s placeholders, never string formatting) and return a DataFrame."""
     with get_conn().cursor() as cur:
         cur.execute(sql, params)
         cols = [c.name for c in cur.description]
@@ -40,6 +69,7 @@ def run(sql, params=None, ok="Done."):
 
 
 def delete_by_id(table, pk, label):
+    """Small 'Delete <label>' expander. `table` and `pk` are fixed names from this file, never user input."""
     df = query(f"SELECT {pk} FROM {table} ORDER BY {pk}")
     if df.empty:
         return
@@ -50,7 +80,8 @@ def delete_by_id(table, pk, label):
                 st.rerun()
 
 
-# ------------------------------------------------------------------ pages
+# ================================================================ data-entry pages
+# Column headings accepted in uploaded Excel/CSV files, mapped to our column names
 COLUMN_ALIASES = {
     "roll_no": ["roll no", "roll_no", "rollno", "roll number", "roll", "reg no", "enrollment no"],
     "name": ["name", "student name", "student_name", "student"],
@@ -85,6 +116,8 @@ def normalize_sheet(df: pd.DataFrame, fallback_branch: str) -> pd.DataFrame:
 
 
 def import_students_ui():
+    """Bulk upload: read every sheet of every file, preview valid and invalid rows, then insert all
+    valid rows in ONE transaction. Roll numbers that already exist are skipped (ON CONFLICT DO NOTHING)."""
     st.write("Upload one or more Excel/CSV files. **Each sheet in an Excel file is treated as one class/branch.** "
              "Needed columns: Roll No, Name, Semester. Optional: Branch, Section "
              "(if Branch is missing, the sheet name is used).")
@@ -110,10 +143,10 @@ def import_students_ui():
     good = good.assign(semester=good["semester"].astype(int)).drop_duplicates("roll_no")
     st.write(f"**Preview:** {len(good)} valid students found across "
              f"{good['branch'].nunique()} branch(es).")
-    st.dataframe(good, use_container_width=True)
+    st.dataframe(good, width="stretch")
     if not bad.empty:
         st.warning(f"{len(bad)} rows skipped (semester missing or not 1-8):")
-        st.dataframe(bad, use_container_width=True)
+        st.dataframe(bad, width="stretch")
     if st.button("Import these students", type="primary"):
         added = 0
         try:
@@ -130,6 +163,7 @@ def import_students_ui():
 
 
 def page_students():
+    """Students: add one by one or upload whole classes; list and delete."""
     st.header("Student Management")
     tab1, tab2 = st.tabs(["Add one student", "Upload Excel / CSV (many students)"])
     with tab1:
@@ -145,11 +179,12 @@ def page_students():
     with tab2:
         import_students_ui()
     st.subheader("All students")
-    st.dataframe(query("SELECT * FROM students ORDER BY branch, roll_no"), use_container_width=True)
+    st.dataframe(query("SELECT * FROM students ORDER BY branch, roll_no"), width="stretch")
     delete_by_id("students", "student_id", "student")
 
 
 def page_faculty():
+    """Faculty: add, list, change the maximum invigilation duties, delete."""
     st.header("Faculty Management")
     with st.form("add_fac", clear_on_submit=True):
         c = st.columns(4)
@@ -158,7 +193,7 @@ def page_faculty():
         if st.form_submit_button("Add faculty") and name:
             run("INSERT INTO faculty(name,department,email,max_duties) VALUES (%s,%s,%s,%s)",
                 (name, dept, email or None, mx), "Faculty added.")
-    st.dataframe(query("SELECT * FROM faculty ORDER BY faculty_id"), use_container_width=True)
+    st.dataframe(query("SELECT * FROM faculty ORDER BY faculty_id"), width="stretch")
     with st.expander("Update duty limit"):
         f = query("SELECT faculty_id, name FROM faculty")
         if not f.empty:
@@ -170,6 +205,8 @@ def page_faculty():
 
 
 def page_rooms():
+    """Rooms: add (rows x columns, capacity), list, mark available/unavailable, delete.
+    The CHECK constraint capacity <= num_rows * num_cols is enforced by the database."""
     st.header("Room Management")
     with st.form("add_room", clear_on_submit=True):
         c = st.columns(4)
@@ -179,7 +216,7 @@ def page_rooms():
         if st.form_submit_button("Add room") and name:
             run("INSERT INTO rooms(room_name,num_rows,num_cols,capacity) VALUES (%s,%s,%s,%s)",
                 (name, rows, cols, cap), "Room added.")
-    st.dataframe(query("SELECT * FROM rooms ORDER BY room_id"), use_container_width=True)
+    st.dataframe(query("SELECT * FROM rooms ORDER BY room_id"), width="stretch")
     with st.expander("Toggle availability"):
         r = query("SELECT room_id, room_name, available FROM rooms ORDER BY room_id")
         if not r.empty:
@@ -190,6 +227,9 @@ def page_rooms():
 
 
 def page_exams():
+    """Exams: add and list exams; register all students matching a branch/semester filter.
+    Each registration runs in its own savepoint, so a student blocked by the timetable-clash
+    trigger is skipped without undoing the others."""
     st.header("Exam Management")
     with st.form("add_exam", clear_on_submit=True):
         c = st.columns(5)
@@ -199,7 +239,7 @@ def page_exams():
         if st.form_submit_button("Add exam") and code:
             run("INSERT INTO exams(course_code,course_name,exam_date,start_time,duration_min) VALUES (%s,%s,%s,%s,%s)",
                 (code, cname, d, t, dur), "Exam added.")
-    st.dataframe(query("SELECT * FROM exams ORDER BY exam_date, start_time"), use_container_width=True)
+    st.dataframe(query("SELECT * FROM exams ORDER BY exam_date, start_time"), width="stretch")
 
     st.subheader("Register students")
     ex = query("SELECT exam_id, course_code, exam_date FROM exams ORDER BY exam_date")
@@ -228,12 +268,19 @@ def page_exams():
     delete_by_id("exams", "exam_id", "exam")
 
 
+# ================================================================ allocation pages
 def exam_labels():
+    """All exams plus a readable label 'CODE | date time' for drop-downs."""
     ex = query("SELECT exam_id, course_code, exam_date, start_time FROM exams ORDER BY exam_date, start_time")
     return ex, {r.exam_id: f"{r.course_code} | {r.exam_date} {str(r.start_time)[:5]}" for r in ex.itertuples()}
 
 
 def page_seating():
+    """Seat the registered students of one or more exams held at the same time.
+
+    Steps: collect waiting students -> read seats already used in that time slot ->
+    plan with allocation.plan_seats -> insert every seat in ONE transaction.
+    If a trigger rejects any row (capacity, room availability, seat clash) nothing is saved."""
     st.header("Student Seating Allocation")
     ex, labels = exam_labels()
     rooms = query("SELECT room_id, room_name, capacity, num_cols FROM rooms WHERE available ORDER BY capacity DESC")
@@ -242,7 +289,7 @@ def page_seating():
         return
     rmap = rooms.set_index("room_id")
     eids = [int(e) for e in st.multiselect(
-        "Exams in this sitting (pick 1-3 exams held at the SAME time; their students are mixed together)",
+        "Exams in this sitting (pick exams held at the SAME time; their students are mixed together)",
         list(ex.exam_id), format_func=labels.get)]
     chosen = st.multiselect("Rooms to use (filled in order)", list(rooms.room_id), default=list(rooms.room_id),
                             format_func=lambda i: f"{rmap.room_name[i]} (cap {rmap.capacity[i]})")
@@ -250,6 +297,13 @@ def page_seating():
         return
     c1, c2 = st.columns(2)
     if c1.button("Auto-allocate seats (courses mixed)"):
+        # 0. the chosen exams must overlap in time, otherwise they cannot share a sitting
+        same_slot = query("SELECT bool_and(exam_span(e) && exam_span(%s)) AS ok FROM unnest(%s::int[]) AS e",
+                          (eids[0], eids)).ok[0]
+        if not same_slot:
+            ui.err("Pick only exams held at the same time. Seat other time slots separately. Nothing was saved.",
+                   "Different time slots")
+            return
         # 1. waiting students of every chosen exam, in roll-number order
         groups = {e: query("""SELECT r.student_id FROM exam_registration r JOIN students s USING(student_id)
                               WHERE r.exam_id=%s AND NOT EXISTS (SELECT 1 FROM seating_allocation a
@@ -282,10 +336,16 @@ def page_seating():
         run("DELETE FROM seating_allocation WHERE exam_id = ANY(%s)", (eids,), "Seating cleared.")
     st.dataframe(query("SELECT course_code, room_name, seat_no, seat_row, seat_col, roll_no, student_name "
                        "FROM v_seating_chart WHERE exam_id = ANY(%s) ORDER BY room_name, seat_no", (eids,)),
-                 use_container_width=True)
+                 width="stretch")
 
 
 def page_invigilation():
+    """Give every room that has students one invigilator.
+
+    Auto-assign tries, for each room: (1) the teacher already in that room for another exam of the
+    same sitting, so one teacher covers the whole room; then (2) the least-loaded teachers with
+    duties left. The duty_check trigger rejects overlaps and over-limit duties, in which case the
+    next candidate is tried. Manual assignment shows the trigger's message if a rule is broken."""
     st.header("Invigilator Allocation")
     ex = query("SELECT exam_id, course_code, exam_date FROM exams ORDER BY exam_date")
     if ex.empty:
@@ -337,23 +397,23 @@ def page_invigilation():
     if st.button("Remove all duties for this exam"):
         run("DELETE FROM invigilation_duty WHERE exam_id=%s", (eid,), "Removed.")
     st.dataframe(query("SELECT room_name, faculty_name, department FROM v_invigilation_details "
-                       "WHERE exam_id=%s ORDER BY room_name", (eid,)), use_container_width=True)
+                       "WHERE exam_id=%s ORDER BY room_name", (eid,)), width="stretch")
 
 
+# ================================================================ output pages
 def page_reports():
+    """Read-only reports; each tab reads one database view (joins + aggregates live in SQL)."""
     st.header("Reports")
     t1, t2, t3, t4, t5 = st.tabs(["Exam summary", "Faculty workload", "Seating chart",
                                   "Invigilation duties", "Duty history"])
-    t1.dataframe(query("SELECT * FROM v_exam_summary ORDER BY exam_date, start_time"), use_container_width=True)
+    t1.dataframe(query("SELECT * FROM v_exam_summary ORDER BY exam_date, start_time"), width="stretch")
     wl = query("SELECT * FROM v_faculty_workload ORDER BY duty_rank, name")
-    t2.dataframe(wl, use_container_width=True)
+    t2.dataframe(wl, width="stretch")
     if not wl.empty:
         t2.bar_chart(wl.set_index("name")[["duties", "max_duties"]])
-    t3.dataframe(query("SELECT * FROM v_seating_chart ORDER BY exam_date, room_name, seat_no"),
-                 use_container_width=True)
-    t4.dataframe(query("SELECT * FROM v_invigilation_details ORDER BY exam_date, room_name"),
-                 use_container_width=True)
-    t5.dataframe(query("SELECT * FROM duty_history ORDER BY logged_at DESC"), use_container_width=True)
+    t3.dataframe(query("SELECT * FROM v_seating_chart ORDER BY exam_date, room_name, seat_no"), width="stretch")
+    t4.dataframe(query("SELECT * FROM v_invigilation_details ORDER BY exam_date, room_name"), width="stretch")
+    t5.dataframe(query("SELECT * FROM duty_history ORDER BY logged_at DESC"), width="stretch")  # trigger-written log
 
 
 def page_sql_queries():
@@ -397,6 +457,7 @@ def build_notice_html(df: pd.DataFrame, title: str) -> str:
 
 
 def page_notice():
+    """Notice-board output: roll-number lookup, per-room tables and a printable page."""
     st.header("Seating Notice (for the notice board)")
     dates = query("SELECT DISTINCT e.exam_date FROM seating_allocation s "
                   "JOIN exams e ON e.exam_id = s.exam_id ORDER BY e.exam_date")
@@ -411,7 +472,10 @@ def page_notice():
                   "exam_date AS \"Date\", start_time AS \"Time\", room_name AS \"Room\", "
                   "seat_no AS \"Seat No\", seat_row AS \"Row\", seat_col AS \"Column\" "
                   "FROM v_seating_chart WHERE roll_no ILIKE %s ORDER BY exam_date", (roll.strip(),))
-        st.dataframe(r, use_container_width=True) if not r.empty else st.warning("No seat found.")
+        if r.empty:
+            st.warning("No seat found.")
+        else:
+            st.dataframe(r, width="stretch")
 
     st.divider()
     d = st.selectbox("Exam date", dates.exam_date)
@@ -427,12 +491,11 @@ def page_notice():
     if view.startswith("By room"):
         for room, g in df.groupby("Room"):
             st.subheader(f"Room {room}: {', '.join(g['Course'].unique())} at {g['Time'].iloc[0]}")
-            st.dataframe(g[["Seat No", "Row", "Column", "Roll No", "Name"]], hide_index=True,
-                         use_container_width=True)
+            st.dataframe(g[["Seat No", "Row", "Column", "Roll No", "Name"]], hide_index=True, width="stretch")
     else:
         st.dataframe(df.sort_values("Roll No")[["Roll No", "Name", "Course", "Time", "Room",
                                                "Seat No", "Row", "Column"]],
-                     hide_index=True, use_container_width=True)
+                     hide_index=True, width="stretch")
 
     c = st.columns(2)
     c[0].download_button("Download printable page (open and press Ctrl+P)",
@@ -442,6 +505,7 @@ def page_notice():
                          file_name=f"seating_{d}.csv", mime="text/csv")
 
 
+# Seat-map colours (one per course) and styles for the printable hall plan
 PALETTE = ["#fde68a", "#bfdbfe", "#bbf7d0", "#fbcfe8", "#ddd6fe", "#fed7aa"]
 MAP_CSS = ("body{font-family:'Segoe UI',Arial,sans-serif;background:#f3f0ff;margin:0;padding:16px;color:#1f1b3a}"
            ".card{background:#fff;border-radius:18px;box-shadow:0 6px 20px rgba(80,60,180,.15);max-width:900px;"
@@ -454,7 +518,7 @@ MAP_CSS = ("body{font-family:'Segoe UI',Arial,sans-serif;background:#f3f0ff;marg
            ".seat b{display:block;font-size:13px}.seat small{color:#444;font-size:10px}"
            ".seat.empty{background:#fafafa;border:1px dashed #ccc;color:#aaa}"
            ".ok{background:#dff6e7;color:#1a7a3e;border-radius:10px;text-align:center;padding:10px;"
-           "font-weight:600;margin-top:12px}.tag{padding:2px 10px;border-radius:12px;border:1px solid #aaa;margin-right:6px}")
+           "font-weight:600;margin-top:12px}.ok.warn{background:#fdecea;color:#a12b1f}.tag{padding:2px 10px;border-radius:12px;border:1px solid #aaa;margin-right:6px}")
 
 
 def build_seat_map_html(df, rooms, duty):
@@ -487,12 +551,18 @@ def build_seat_map_html(df, rooms, duty):
                              f"<b>{escape(x.roll_no)}</b><small>{escape(x.course_code)}</small></div>")
                 else:
                     h.append(f"<div class='seat empty'><small>R{r}-C{c}</small><b>-</b></div>")
-        h.append("</div><div class='ok'>✔ No conflicts detected!</div></div>")
+        # real check, not a fixed message: count same-course neighbours in this room
+        pairs = count_same_course_pairs(dict(zip(sub.seat_no, sub.course_code)), rm.num_cols)
+        h.append("</div>" + ("<div class='ok'>✔ No two students of the same course sit side by side "
+                             "or one behind the other.</div>" if pairs == 0 else
+                             f"<div class='ok warn'>⚠ {pairs} same-course neighbour pair(s) in this room.</div>")
+                 + "</div>")
     h.append("</body></html>")
     return "".join(h)
 
 
 def page_seat_map():
+    """Visual hall plan for one date + time: every room as a grid, coloured by course, with its invigilator."""
     import streamlit.components.v1 as components
     st.header("Seating Map (print and paste outside the room)")
     slots = query("SELECT DISTINCT exam_date, start_time FROM v_seating_chart ORDER BY 1, 2")
@@ -516,6 +586,7 @@ def page_seat_map():
 
 
 def page_dashboard():
+    """Home page: totals, the next upcoming exam with its readiness, and quick links."""
     ui.hero()
     c = query("SELECT (SELECT COUNT(*) FROM students) s, (SELECT COUNT(*) FROM faculty) f, "
               "(SELECT COUNT(*) FROM exams) e, (SELECT COUNT(*) FROM rooms) r").iloc[0]
@@ -542,9 +613,10 @@ def page_dashboard():
                                           ("Allocate seats", "🪑 Seating Allocation"),
                                           ("Assign invigilators", "🧑‍🏫 Invigilator Allocation"),
                                           ("Seating map", "🗺️ Seating Map")]):
-        col.button(label, on_click=go, args=(page,), use_container_width=True)
+        col.button(label, on_click=go, args=(page,), width="stretch")
 
 
+# ================================================================ main: login, menu, dispatch
 PAGES = {"🏠 Dashboard": page_dashboard, "🎓 Students": page_students, "👩‍🏫 Faculty": page_faculty,
          "🚪 Rooms": page_rooms, "📝 Exams & Registration": page_exams, "🪑 Seating Allocation": page_seating,
          "🧑‍🏫 Invigilator Allocation": page_invigilation, "🗺️ Seating Map": page_seat_map,
