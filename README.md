@@ -231,9 +231,7 @@ Use the sidebar menu. The normal order is: **data, exams, registration, seating,
 | **Seating Map** | Choose a date and time to see each hall as a colour-coded grid; download the printable HTML or the CSV |
 | **Seating Notice** | Look up a roll number, or view tables by room (for the hall door) or by roll number (for the main notice board) |
 | **Reports** | Five tabs: exam summary, faculty workload (with chart), seating chart, invigilation duties, duty history |
-├── report_queries.sql git add .
-git commit -m "Add software requirements, database configuration and report queries"
-git push
+├── report_queries.sql
 
 **Green card** = the action worked. **Red card** = the database refused it because a rule would be broken; read the message.
 
