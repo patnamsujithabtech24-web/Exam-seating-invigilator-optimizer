@@ -1,5 +1,5 @@
 -- Exam Seating and Invigilator Allocation Optimizer
--- Run: psql -U postgres -d examdb -f schema.sql
+-- Run from the project folder: psql -U postgres -d examdb -f sql/schema.sql
 
 DROP VIEW  IF EXISTS v_exam_summary, v_faculty_workload, v_seating_chart, v_invigilation_details CASCADE;
 DROP TABLE IF EXISTS duty_history, invigilation_duty, seating_allocation,
@@ -89,6 +89,9 @@ $$ LANGUAGE sql STABLE;
 -- 1) Student cannot register for two overlapping exams
 CREATE OR REPLACE FUNCTION trg_registration_check() RETURNS trigger AS $$
 BEGIN
+    -- Lock this student's row first: if two admins save at the same moment, the second
+    -- waits here until the first commits, then its checks below see the first row.
+    PERFORM 1 FROM students WHERE student_id = NEW.student_id FOR NO KEY UPDATE;
     IF EXISTS (
         SELECT 1 FROM exam_registration r
         WHERE r.student_id = NEW.student_id
@@ -107,6 +110,9 @@ FOR EACH ROW EXECUTE FUNCTION trg_registration_check();
 CREATE OR REPLACE FUNCTION trg_seating_check() RETURNS trigger AS $$
 DECLARE cap INT; used INT; avail BOOLEAN;
 BEGIN
+    -- Lock this room's row first: if two admins save at the same moment, the second
+    -- waits here until the first commits, then its checks below see the first row.
+    PERFORM 1 FROM rooms WHERE room_id = NEW.room_id FOR NO KEY UPDATE;
     IF NOT EXISTS (SELECT 1 FROM exam_registration
                    WHERE student_id = NEW.student_id AND exam_id = NEW.exam_id) THEN
         RAISE EXCEPTION 'Student % is not registered for exam %', NEW.student_id, NEW.exam_id;
@@ -142,6 +148,9 @@ FOR EACH ROW EXECUTE FUNCTION trg_seating_check();
 CREATE OR REPLACE FUNCTION trg_duty_check() RETURNS trigger AS $$
 DECLARE mx INT; cnt INT;
 BEGIN
+    -- Lock this teacher's row first: if two admins save at the same moment, the second
+    -- waits here until the first commits, then its checks below see the first row.
+    PERFORM 1 FROM faculty WHERE faculty_id = NEW.faculty_id FOR NO KEY UPDATE;
     IF NOT EXISTS (SELECT 1 FROM seating_allocation
                    WHERE exam_id = NEW.exam_id AND room_id = NEW.room_id) THEN
         RAISE EXCEPTION 'No students seated in room % for exam %', NEW.room_id, NEW.exam_id;

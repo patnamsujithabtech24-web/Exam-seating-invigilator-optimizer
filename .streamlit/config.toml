@@ -1,7 +1,48 @@
+# Lavender theme, the same colours as the project presentation:
+# lavender page, white cards, purple buttons, deep-purple menu, green for success, coral for errors.
+# Fonts are bundled in static/fonts (SIL Open Font License), so the app looks the same offline.
+
 [theme]
 base = "light"
-primaryColor = "#5B3FD0"
-backgroundColor = "#F3F0FF"
-secondaryBackgroundColor = "#FFFFFF"
-textColor = "#2D1B69"
-font = "sans serif"
+primaryColor = "#6A4CD4"              # purple: buttons, focus, selected items
+backgroundColor = "#F6F4FF"           # lavender page
+secondaryBackgroundColor = "#EEEAFD"  # inputs, code blocks, table headers
+textColor = "#2B2A44"                 # ink
+linkColor = "#6A4CD4"
+borderColor = "#E3DEF8"
+dataframeHeaderBackgroundColor = "#EEEAFD"
+baseRadius = "10px"
+buttonRadius = "10px"
+font = "Instrument Sans, Segoe UI, sans-serif"
+headingFont = "Instrument Sans, Segoe UI, sans-serif"
+codeFont = "JetBrains Mono, Consolas, monospace"
+headingFontWeights = [700, 700, 700, 700, 700, 700]
+chartCategoricalColors = ["#6A4CD4", "#429A7B", "#E0687A", "#3A2872", "#E0A93B", "#8D7BE0"]
+
+[[theme.fontFaces]]
+family = "Instrument Sans"
+url = "app/static/fonts/instrument-sans.woff2"
+weight = "400 700"
+
+[[theme.fontFaces]]
+family = "JetBrains Mono"
+url = "app/static/fonts/jetbrains-mono-400.woff"
+weight = "400"
+
+[[theme.fontFaces]]
+family = "JetBrains Mono"
+url = "app/static/fonts/jetbrains-mono-600.woff"
+weight = "600"
+
+[theme.sidebar]
+backgroundColor = "#3A2872"
+secondaryBackgroundColor = "#4A3790"
+textColor = "#E6E0FF"
+primaryColor = "#C9BCFF"
+borderColor = "#4F3E92"
+
+[server]
+enableStaticServing = true      # serves static/ so the bundled fonts load
+
+[client]
+toolbarMode = "minimal"
