@@ -17,6 +17,7 @@ triggers in sql/schema.sql and sql/migration_shared_rooms.sql. The app shows the
 error message whenever a rule is broken, so the same rules hold for any client, not just this UI.
 """
 import os
+from datetime import time as dtime
 
 import pandas as pd
 import psycopg
@@ -56,6 +57,41 @@ def query(sql, params=None) -> pd.DataFrame:
         return pd.DataFrame(cur.fetchall(), columns=cols)
 
 
+# Plain-language hints shown under the database's own error message, so a new user knows what to do.
+# Keys are constraint names (from sql/schema.sql) or words from the trigger messages.
+HINTS = {
+    "rooms_check": "Capacity cannot be more than rows x columns.",
+    "rooms_room_name_key": "A room with this name already exists.",
+    "students_roll_no_key": "A student with this roll number already exists.",
+    "students_semester_check": "Semester must be between 1 and 8.",
+    "faculty_email_key": "Another teacher already uses this email.",
+    "faculty_max_duties_check": "Max duties must be at least 1.",
+    "exams_course_code_exam_date_start_time_key": "This exam is already scheduled at that date and time.",
+    "exams_duration_min_check": "Duration must be between 15 and 480 minutes.",
+    "_fkey": "This record is still used elsewhere (for example a room that has seats). Remove those first.",
+    "clashing exam": "This student already has an exam at that time.",
+    "not registered": "Register the student for this exam first.",
+    "not available": "Make the hall available on the Rooms page, or choose another hall.",
+    "outside room capacity": "Choose a seat number within the hall's capacity.",
+    "already taken": "That seat is used by another exam at the same time.",
+    "is full": "Add another hall for this sitting.",
+    "No students seated": "Seat students in this hall first; only halls with students need a teacher.",
+    "overlapping duty": "This teacher is already in another hall at that time. Pick a free teacher.",
+    "already invigilates": "This teacher is already in another hall for this exam. Pick a free teacher.",
+    "max duty limit": "Raise the teacher's limit on the Faculty page, or pick another teacher.",
+}
+
+
+def explain(e):
+    """(message, hint) for a database error: PostgreSQL's own message plus a plain-language hint."""
+    msg = e.diag.message_primary or str(e)
+    name = e.diag.constraint_name or ""
+    # constraint errors carry the constraint's name; trigger errors are matched by words in the message
+    hint = next((h for k, h in HINTS.items() if k == name or (k.startswith("_") and name.endswith(k))), "")
+    hint = hint or next((h for k, h in HINTS.items() if "_" not in k and k in msg), "")
+    return msg, (hint + " " if hint else "") + "Nothing was saved."
+
+
 def run(sql, params=None, ok="Done."):
     """Execute a write statement; DB triggers/constraints raise readable errors."""
     try:
@@ -64,7 +100,8 @@ def run(sql, params=None, ok="Done."):
         ui.ok(ok)
         return True
     except psycopg.Error as e:
-        ui.err(e.diag.message_primary or str(e))
+        msg, hint = explain(e)
+        ui.err(msg, hint=hint)
         return False
 
 
@@ -272,7 +309,7 @@ def page_exams():
         with st.form("add_exam", clear_on_submit=True):
             c = st.columns(5)
             code, cname = c[0].text_input("Course code"), c[1].text_input("Course name")
-            d, t = c[2].date_input("Date"), c[3].time_input("Start time")
+            d, t = c[2].date_input("Date"), c[3].time_input("Start time", value=dtime(10, 0), step=900)
             dur = c[4].number_input("Duration (min)", 15, 480, 180, step=15)
             if st.form_submit_button("Add exam", type="primary") and code:
                 run("INSERT INTO exams(course_code,course_name,exam_date,start_time,duration_min) VALUES (%s,%s,%s,%s,%s)",
@@ -439,7 +476,7 @@ def page_seating():
         except NotEnoughSeats as e:
             st.session_state.seat_msg = (str(e), False)
         except psycopg.Error as e:
-            st.session_state.seat_msg = (e.diag.message_primary or str(e), False)
+            st.session_state.seat_msg = (" ".join(explain(e)), False)
         st.rerun()                                  # refresh the figures above
     msg = st.session_state.pop("seat_msg", None)
     if msg:
@@ -539,7 +576,8 @@ def page_invigilation():
                                         "ON CONFLICT DO NOTHING", [(e, int(rid), int(fid)) for e in eids])
                 ui.ok(f"{fac.name[fid]} assigned.")
             except psycopg.Error as e:
-                ui.err(e.diag.message_primary or str(e))
+                msg, hint = explain(e)
+                ui.err(msg, hint=hint)
 
 
 # ================================================================ output pages
