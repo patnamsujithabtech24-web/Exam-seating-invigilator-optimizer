@@ -270,7 +270,7 @@ This demo is modelled on a real hall seating sheet: 3 halls of 8 rows x 12 colum
 
 ```powershell
 # 1. In the app: Students -> Upload Excel / CSV -> choose data/gsv_sample_students.xlsx
-#    Expect "276 valid students across 4 branch(es)", then click "Import these students"
+#    The preview shows "276 valid students, 4 branches, 0 rows skipped"; click "Import 276 students"
 
 # 2. Create the halls, teachers, 8 exams and registrations (upload the students FIRST)
 psql -U postgres -d examdb -f sql/gsv_demo_setup.sql
