@@ -443,9 +443,11 @@ def page_seating():
         st.rerun()                                  # refresh the figures above
     msg = st.session_state.pop("seat_msg", None)
     if msg:
-        (ui.ok(msg[0], "Seats allocated") if msg[1] else ui.err(msg[0]))
         if msg[1]:
+            ui.ok(msg[0], "Seats allocated")
             st.page_link(PAGES["seat_map"], label="See the hall plan", icon=":material/grid_view:")
+        else:
+            ui.err(msg[0])
     with st.expander("Seat list"):
         st.dataframe(query("SELECT course_code, room_name, seat_no, seat_row, seat_col, roll_no, student_name "
                            "FROM v_seating_chart WHERE exam_id = ANY(%s) ORDER BY room_name, seat_no", (eids,)),
@@ -511,8 +513,10 @@ def page_invigilation():
                 st.rerun()
     if "inv_msg" in st.session_state:
         failed = st.session_state.pop("inv_msg")
-        (ui.err(f"No free teacher for: {', '.join(failed)}. Add faculty or raise a duty limit.", "Some halls left", "")
-         if failed else ui.ok("Every hall of this sitting has an invigilator.", "Invigilators assigned"))
+        if failed:
+            ui.err(f"No free teacher for: {', '.join(failed)}. Add faculty or raise a duty limit.", "Some halls left", "")
+        else:
+            ui.ok("Every hall of this sitting has an invigilator.", "Invigilators assigned")
     show = halls.assign(invigilator=halls.invigilator.fillna("— not assigned —"))
     st.dataframe(show[["room_name", "seated", "capacity", "invigilator"]], width="stretch", hide_index=True,
                  column_config={"room_name": "Hall", "seated": "Students", "capacity": "Seats",
