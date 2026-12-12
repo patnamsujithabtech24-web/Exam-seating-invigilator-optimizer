@@ -31,6 +31,7 @@ def allowed(label, sql, params=()):
 
 
 def one(sql, params=()):
+    """Return the first value of a query (for example an id)."""
     return conn.execute(sql, params).fetchone()[0]
 
 
@@ -43,6 +44,7 @@ R = {n: one("SELECT room_id FROM rooms WHERE room_name=%s", (n,)) for n in ("R10
 
 
 def new_exam(code, day, start="10:00", dur=180):
+    """Insert a test exam at the given date and time and return its id."""
     return one("INSERT INTO exams(course_code,exam_date,start_time,duration_min) "
                "VALUES (%s, CURRENT_DATE+%s, %s, %s) RETURNING exam_id", (code, day, start, dur))
 

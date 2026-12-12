@@ -18,10 +18,12 @@ def make(sizes):
 
 
 def layout_of(assignments, room_id):
+    """Turn a plan into {seat_no: exam_id} for one room, to count neighbours."""
     return {seat: exam for exam, rid, _, seat in assignments if rid == room_id}
 
 
 def test_everyone_seated_once():
+    """Every student gets exactly one seat and no seat is used twice."""
     groups = make([45, 45, 24, 24, 45, 24, 45, 24])
     rooms = [Room(1, 96, 12), Room(2, 96, 12), Room(3, 96, 12)]
     plan, pairs = plan_seats(groups, rooms)
@@ -48,12 +50,14 @@ def test_spare_seats_used_as_buffer():
 
 
 def test_seats_taken_by_other_exam_are_skipped():
+    """Seats already used by another exam at the same time are never given out again."""
     taken = {1: {1: 99, 2: 99}}
     plan, _ = plan_seats(make([3]), [Room(1, 6, 3)], taken)
     assert {seat for *_, seat in plan}.isdisjoint({1, 2})
 
 
 def test_not_enough_seats():
+    """Asking for more seats than the halls have raises NotEnoughSeats."""
     try:
         plan_seats(make([10]), [Room(1, 8, 4)])
     except NotEnoughSeats as e:

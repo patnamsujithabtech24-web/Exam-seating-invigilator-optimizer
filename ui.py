@@ -184,6 +184,7 @@ def header(title, sub=""):
 
 
 def _note(kind, title, msg, hint=""):
+    """Draw one note card: kind is 'good' (green) or 'bad' (red), with a title, message and optional hint."""
     body = escape(str(msg)).replace("\n", "<br>")
     extra = f"<br><span>{escape(hint)}</span>" if hint else ""
     st.markdown(f"<div class='note {kind}' role='{'alert' if kind == 'bad' else 'status'}'>"

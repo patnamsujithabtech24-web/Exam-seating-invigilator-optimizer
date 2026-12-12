@@ -12,6 +12,7 @@ out = []
 
 
 def check(label, ok, detail=""):
+    """Record the result of one check (passed or not) with its label and details."""
     out.append((ok, label, detail))
 
 

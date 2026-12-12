@@ -28,6 +28,7 @@ class NotEnoughSeats(Exception):
     """Raised when the chosen rooms cannot hold every waiting student."""
 
     def __init__(self, missing: int):
+        """Store the shortfall so the message can say how many seats are missing."""
         super().__init__(f"Not enough capacity: {missing} students would be left without a seat. Nothing saved.")
         self.missing = missing
 

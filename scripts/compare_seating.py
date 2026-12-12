@@ -31,6 +31,7 @@ def compare(sizes, rooms):
 
 
 def random_case(rng):
+    """One random hall setup: 1-3 equal halls and 2-6 courses whose sizes fit in the seats."""
     cols, rows = rng.randint(3, 12), rng.randint(3, 9)
     rooms = [Room(i + 1, rows * cols, cols) for i in range(rng.randint(1, 3))]
     cap = sum(r.capacity for r in rooms)

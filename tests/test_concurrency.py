@@ -21,6 +21,7 @@ DSN = os.getenv("DATABASE_URL", "postgresql://postgres@localhost:5432/examdb")
 
 
 def connect(autocommit=False):
+    """Open a new database connection (each simulated admin gets its own)."""
     return psycopg.connect(DSN, autocommit=autocommit)
 
 
@@ -50,6 +51,7 @@ def setup(db):
 
 
 def cleanup(db):
+    """Delete the RACE test rows so the database is left as it was."""
     db.execute("DELETE FROM invigilation_duty WHERE exam_id IN (SELECT exam_id FROM exams WHERE course_code LIKE 'RACE%')")
     db.execute("DELETE FROM duty_history WHERE exam_id IN (SELECT exam_id FROM exams WHERE course_code LIKE 'RACE%')")
     db.execute("DELETE FROM exams WHERE course_code LIKE 'RACE%'")          # cascades to registrations and seats
@@ -65,6 +67,7 @@ def race(sql_a, params_a, sql_b, params_b, undo):
     a.execute(sql_a, params_a)                 # A has inserted but not committed
 
     def session_b():
+        """The second admin: tries the conflicting insert while the first transaction is still open."""
         try:
             b.execute(sql_b, params_b)         # with row locks this waits for A to finish
             b.commit()
@@ -85,6 +88,7 @@ def race(sql_a, params_a, sql_b, params_b, undo):
 
 
 def main():
+    """Run the four race scenarios and report whether each conflicting second save was refused."""
     db = connect(autocommit=True)
     cleanup(db)
     ids = setup(db)
